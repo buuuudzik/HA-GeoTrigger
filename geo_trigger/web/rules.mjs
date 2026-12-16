@@ -50,12 +50,15 @@ export function validate(c) {
       const k = prefix(d, p);
       check(slug(p.name) && k.length < 230 && !ids.has(k), k);
       ids.add(k);
+      if (p.horizon === undefined) p.horizon = Math.max(1000, p.near * 3);
       check(valid(p.center), "GPS");
       check(
-        [p.inside, p.near, p.tolerance].every(
+        [p.inside, p.near, p.horizon, p.tolerance].every(
           (x) => Number.isFinite(x) && x > 0,
-        ) && p.near > p.inside,
-        "0 < inside < near · tolerance > 0",
+        ) &&
+          p.near > p.inside &&
+          p.horizon > p.near,
+        "0 < inside < near < horizon · tolerance > 0",
       );
       check(typeof p.drive === "boolean" && (!p.drive || d.gear), "D/P");
       check(
@@ -96,7 +99,9 @@ export function sample(d, p, states) {
         ? "inside"
         : meters <= p.near
           ? "near"
-          : "outside",
+          : meters <= p.horizon
+            ? "horizon"
+            : "outside",
     gear: states.get(d.gear)?.state?.toLowerCase(),
     present: !d.presence || states.get(d.presence)?.state === "on",
     target: target && distance(target, p.center),
@@ -106,7 +111,7 @@ export function decide(d, p, prev, now, source) {
   if (!prev?.pos || !now.pos) return { reason: "unknown" };
   let action, reason;
   if (source === d.position) {
-    if (prev.zone === "outside" && now.zone !== "outside") {
+    if (prev.meters > p.near && now.meters <= p.near) {
       if (p.navigate && (now.target === null || now.target > p.tolerance))
         return { reason: "destination" };
       action = "open";
@@ -136,4 +141,13 @@ export function decide(d, p, prev, now, source) {
   }
   if (action && !now.present) return { reason: "presence" };
   return { action, reason: reason || "sample" };
+}
+
+export function trend(prev, now) {
+  if (prev == null || now == null) return "unknown";
+  return Math.abs(now - prev) < 5
+    ? "stable"
+    : now < prev
+      ? "approaching"
+      : "departing";
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRuntime } from "./runtime.mjs";
-import { sample, validate, decide, prefix } from "./web/rules.mjs";
+import { trend, sample, validate, decide, prefix } from "./web/rules.mjs";
 const p = {
   name: "Dom",
   center: [52, 21],
@@ -73,10 +73,11 @@ test("D and P only inside, navigation independent", () => {
   assert.equal(shift("unknown", "d"), undefined);
   assert.equal(shift("p", "p"), undefined);
 });
-test("tracker publishes two sensors, skips duplicate, stores trip and restarts without requests", async () => {
+test("tracker publishes four sensors, skips duplicate, stores trip and restarts without requests", async () => {
   const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
   let sink;
-  const calls = [];
+  const calls = [],
+    all = [];
   const options = {
     file,
     ha: {
@@ -85,7 +86,8 @@ test("tracker publishes two sensors, skips duplicate, stores trip and restarts w
       },
     },
     request: async (url, o) => {
-      calls.push([url, JSON.parse(o.body).state]);
+      all.push([url, JSON.parse(o.body).state]);
+      if (url.endsWith("_request")) calls.push([url, JSON.parse(o.body).state]);
       return { ok: true };
     },
   };
@@ -110,10 +112,94 @@ test("tracker publishes two sensors, skips duplicate, stores trip and restarts w
     ["idle", "idle"],
   );
   assert.equal(calls.length, 4);
+  assert.deepEqual(
+    all.filter(([u]) => u.endsWith("_proximity_zone")).map((a) => a[1]),
+    ["outside", "near", "inside", "near", "outside", "near"],
+  );
+  assert.deepEqual(
+    all.filter(([u]) => u.endsWith("_proximity_trend")).map((a) => a[1]),
+    ["unknown", "approaching", "departing", "approaching"],
+  );
   assert.match(calls[2][0], /sensor.tracker_gps_place_dom_open_request$/);
   assert.match(calls[3][0], /close_request$/);
   const saved = createRuntime(options).panel().logs;
   assert.equal(saved[0].status, "duplicate");
   assert.equal(saved.find((x) => x.action === "close").trail.length, 4);
   assert.equal(saved.filter((x) => x.status === "sent").length, 2);
+});
+test("legacy config, horizon, direction and GPS gaps", () => {
+  const cfg = structuredClone(c);
+  const place = cfg.devices[0].places[0];
+  delete place.horizon;
+  validate(cfg);
+  assert.equal(place.horizon, 1000);
+  const fix = (lat) =>
+    sample(
+      d,
+      place,
+      new Map([
+        [d.position, gps(lat)],
+        [d.destination, gps(52)],
+        [d.presence, { state: "on" }],
+      ]),
+    );
+  const far = fix(52.02),
+    outer = fix(52.005),
+    near = fix(52.001);
+  assert.equal(outer.zone, "horizon");
+  assert.equal(decide(d, place, far, outer, d.position).action, undefined);
+  assert.equal(decide(d, place, outer, near, d.position).action, "open");
+  assert.equal(decide(d, place, near, outer, d.position).action, undefined);
+  assert.equal(trend(null, 10), "unknown");
+  assert.equal(trend(10, null), "unknown");
+  assert.equal(trend(10, 14), "stable");
+  assert.equal(trend(10, 15), "departing");
+  assert.equal(trend(10, 5), "approaching");
+  place.horizon = place.near;
+  assert.throws(() => validate(cfg));
+});
+test("distant samples do not evict local commands, GPS loss resets sensors", async () => {
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  let sink;
+  const changes = new Map();
+  const runtime = createRuntime({
+    file,
+    ha: {
+      connect(x) {
+        sink = x;
+      },
+    },
+    request: async (url, o) => {
+      changes.set(url.split("/").pop(), JSON.parse(o.body).state);
+      return { ok: true };
+    },
+  });
+  await runtime.configure(c);
+  sink.snapshot(
+    [
+      { entity_id: d.position, ...gps(52.02) },
+      { entity_id: d.destination, ...gps(52) },
+      { entity_id: d.presence, state: "on" },
+    ],
+    null,
+    {},
+  );
+  const send = (lat) =>
+    sink.event({ data: { entity_id: d.position, new_state: gps(lat) } });
+  send(52.005);
+  send(52.001);
+  for (let i = 0; i < 510; i++) send(52.02 + i / 10000);
+  send(null);
+  await runtime.stop();
+  const { logs } = runtime.panel();
+  assert.equal(logs.filter((r) => r.zone === "outside").length, 500);
+  assert.equal(logs.find((r) => r.action === "open").status, "sent");
+  assert.equal(
+    changes.get("sensor.car_lodz_1_place_dom_proximity_zone"),
+    "unavailable",
+  );
+  assert.equal(
+    changes.get("sensor.car_lodz_1_place_dom_proximity_trend"),
+    "unknown",
+  );
 });

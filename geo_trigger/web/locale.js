@@ -10,6 +10,21 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  noTrend:
+    "Unknown trend|Nieznany kierunek|Richtung unbekannt|Dirección desconocida|Direction inconnue|Direzione sconosciuta|Direção desconhecida",
+  horizon: "Horizon|Horyzont|Horizont|Horizonte|Horizon|Orizzonte|Horizonte",
+  approaching:
+    "Approaching|Zbliża się|Nähert sich|Acercándose|En approche|In avvicinamento|A aproximar-se",
+  departing:
+    "Departing|Oddala się|Entfernt sich|Alejándose|S’éloigne|In allontanamento|A afastar-se",
+  stable: "Stable|Bez zmian|Stabil|Estable|Stable|Stabile|Estável",
+  map: "Map|Mapa|Karte|Mapa|Carte|Mappa|Mapa",
+  list: "List|Lista|Liste|Lista|Liste|Elenco|Lista",
+  from: "From|Od|Von|Desde|Du|Da|De",
+  to: "To|Do|Bis|Hasta|Au|A|Até",
+  reset:
+    "Clear filters|Wyczyść filtry|Filter löschen|Borrar filtros|Effacer les filtres|Cancella filtri|Limpar filtros",
+
   devices:
     "Devices|Urządzenia|Geräte|Dispositivos|Appareils|Dispositivi|Dispositivos",
   logs: "Journey log|Dziennik tras|Fahrtenbuch|Trayectos|Trajets|Percorsi|Percursos",

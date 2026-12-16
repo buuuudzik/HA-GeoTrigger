@@ -181,3 +181,58 @@ input[type="range"] {
     bottom: -12px;
   }
 }
+#route {
+  height: clamp(320px, 47vh, 650px);
+  margin-top: 14px;
+}
+.legend {
+  font-size: 13px;
+  margin: 12px 0;
+  color: #087667;
+}
+.legend span:nth-child(2) {
+  color: #305cce;
+}
+.legend span:last-child {
+  color: #9458ba;
+}
+.command span,
+#commands button {
+  color: white;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 5px 9px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px #1233;
+}
+#commands {
+  max-height: 110px;
+  overflow: auto;
+}
+#track {
+  position: relative;
+  margin: 0 10px;
+  height: 12px;
+}
+#track button {
+  position: absolute;
+  width: 10px;
+  height: 13px;
+  padding: 0;
+  transform: translateX(-50%);
+  border-radius: 4px;
+}
+#reading {
+  margin: 12px 0;
+}
+#cursor {
+  padding: 0;
+  margin: 0;
+}
+.journey .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.journey .grid label {
+  min-width: 0;
+}

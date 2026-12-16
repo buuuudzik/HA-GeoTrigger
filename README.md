@@ -1,4 +1,4 @@
-# GeoTrigger 0.1.0
+# GeoTrigger 0.2.0
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -8,8 +8,8 @@ Add the repository above, install and start GeoTrigger, then open its administra
 
 | Movement or change | Request |
 |---|---|
-| Outside → near or directly inside | Open, optionally requiring a destination within tolerance at that instant |
-| Inside → near or directly outside | Close |
+| Outside or horizon → near or directly inside | Open, optionally requiring a destination within tolerance at that instant |
+| Inside → near, horizon or outside | Close |
 | Car inside, gear changes to D or P with gear mode enabled | D opens, P closes independently of destination |
 | First fix, reconnect, unavailable GPS, destination or occupancy change alone | None |
 
@@ -41,7 +41,12 @@ actions:
       message: "{{ trigger.entity_id }}"
 ```
 
-**Journey log** keeps 500 entries locally, including blocked requests and publication errors. Open GPS to replay up to 60 points in the preceding 15 minutes. Map tiles come from OpenStreetMap, which receives the IP and tile area. **Settings** includes language, JSON configuration backup and drag-and-drop restore. History is excluded.
+For every car and tracker, the app also publishes:
+
+- `sensor.car_lodz_1_place_dom_proximity_zone` — `inside`, `near`, `horizon`, `outside`. Missing GPS makes the sensor unavailable. Set `inside < near < horizon`. Existing places default to max(1000 m, 3 × near). Entering horizon alone never opens the gate.
+- `sensor.car_lodz_1_place_dom_proximity_trend` — `approaching` or `departing` for a decrease or increase of at least 5 m between GPS readings, `stable` for smaller changes and `unknown` without two valid fixes.
+
+**Journey log** opens on a map with command markers and a time slider. Choose the place, local start and end times (inclusive minutes), or switch to List. The horizon filter starts enabled. Use ↻ to refresh. The app retains 500 entries locally plus a separate 500 samples outside horizon. Open GPS to replay up to 60 points in the preceding 15 minutes. Map tiles come from OpenStreetMap, which receives the IP and tile area. **Settings** includes language, JSON configuration backup and drag-and-drop restore. History is excluded.
 
 Optional read-only cards require **Install widgets**, adding `geo_trigger:` to configuration.yaml, restarting Core and registering `/local/geo_trigger/geo-trigger.js` as a dashboard JavaScript module. Settings checks the files and running integration separately. Each ordinary user needs read permission on every source of a displayed device. Admin-only mode hides both cards from ordinary users.
 
@@ -59,7 +64,9 @@ Dodaj repozytorium przyciskiem u góry, zainstaluj i uruchom GeoTrigger. W panel
 
 Dla auta możesz wymagać obecności (`on`) oraz celu w podanej tolerancji w chwili przyjazdu. Cel musi mieć takie same atrybuty GPS. Zmiana na D lub P wewnątrz miejsca otwiera lub zamyka niezależnie od celu. Powtórzenie tego samego żądania jest blokowane przez 30 s. Sensor zmienia stan z `idle` na czas UTC i zachowuje ostatni znacznik. Zmiana nazwy zmienia ID. Przykład YAML powyżej zapisuje żądanie w dzienniku HA. Sprawdzanie stanu bramy i zabezpieczenia pozostają po stronie odbiorcy.
 
-Dziennik tras przechowuje lokalnie 500 wpisów. GPS pokazuje do 60 punktów z ostatnich 15 minut. OpenStreetMap otrzymuje adres IP i obszar mapy. Ustawienia zawierają język, kopię JSON bez historii i przywracanie przez przeciągnięcie pliku. Opcjonalne karty wymagają instalacji w Ustawieniach, wpisu `geo_trigger:` w configuration.yaml, restartu Core i dodania modułu JS podanego wyżej. Zwykły użytkownik musi mieć odczyt wszystkich źródeł urządzenia. Tryb administratora blokuje obie karty dla pozostałych osób.
+Dla każdego miejsca auta i geolokalizatora powstają dodatkowe sensory. Przykładowo `sensor.car_tesla_place_dom_proximity_zone` zwraca `inside`, `near`, `horizon` lub `outside`. Brak GPS oznacza niedostępność. Promień horyzontu musi przekraczać „near”. Domyślnie wynosi 1000 m lub trzykrotność „near” zależnie od tego, która wartość jest większa. Sam wjazd w horyzont nie otwiera bramy. Sensor `sensor.car_tesla_place_dom_proximity_trend` porównuje odległość od miejsca w dwóch kolejnych pomiarach GPS. Spadek o co najmniej 5 m oznacza `approaching`, wzrost o co najmniej 5 m `departing`, mniejsza zmiana `stable`, a brak pary pomiarów `unknown`.
+
+Dziennik tras otwiera mapę z osią czasu i znacznikami komend. Wybierz miejsce i zakres lokalnego czasu z uwzględnieniem obu skrajnych minut. Przełączanie mapy i listy zachowuje filtry. Domyślnie widać punkty w granicach horyzontu. Odświeżysz dane przyciskiem ↻. Dziennik przechowuje lokalnie 500 wpisów oraz osobno 500 odczytów poza horyzontem. GPS pokazuje do 60 punktów z ostatnich 15 minut. OpenStreetMap otrzymuje adres IP i obszar mapy. Ustawienia zawierają język, kopię JSON bez historii i przywracanie przez przeciągnięcie pliku. Opcjonalne karty wymagają instalacji w Ustawieniach, wpisu `geo_trigger:` w configuration.yaml, restartu Core i dodania modułu JS podanego wyżej. Zwykły użytkownik musi mieć odczyt wszystkich źródeł urządzenia. Tryb administratora blokuje obie karty dla pozostałych osób.
 
 ## Deutsch
 

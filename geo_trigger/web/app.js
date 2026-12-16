@@ -66,6 +66,8 @@ const title = (label, extra = "") =>
   `<div class="row"><h2>${label}</h2>${extra}</div>`;
 const meters = (x) => (x == null ? "—" : Math.round(x) + " m");
 function render() {
+  activeMap?.remove();
+  activeMap = null;
   lang = resolveLanguage(
     data.config.language === "auto" ? haLang : data.config.language,
   );
@@ -93,7 +95,7 @@ function render() {
             .map((p) => {
               const id = prefix(d, p),
                 s = data.live.find((x) => x.id === id);
-              return `<div class="line"><div class="row"><strong class="grow">${esc(p.name)}</strong>${meters(s.meters)} <span class="badge">${tr(data.connected ? s.zone : "unknown")}</span></div>${["open", "close"].map((a) => "<code>sensor." + id + "_" + a + "_request</code>").join("")}</div>`;
+              return `<div class="line"><div class="row"><strong class="grow">${esc(p.name)}</strong>${meters(s.meters)} <span class="badge">${tr(data.connected ? s.zone : "unknown")} · ${tr(data.connected ? (s.trend === "unknown" ? "noTrend" : s.trend) : "unknown")}</span></div>${["open", "close"].map((a) => "<code>sensor." + id + "_" + a + "_request</code>").join("")}<code>sensor.${id}_proximity_zone</code><code>sensor.${id}_proximity_trend</code></div>`;
             })
             .join("")}</article>`,
       )
@@ -114,7 +116,7 @@ function render() {
     mapView($("#demo"), demo, route);
   }
 }
-const demo = { center: [52.231, 21.006], inside: 70, near: 250 };
+const demo = { center: [52.231, 21.006], inside: 70, near: 250, horizon: 1000 };
 const route = [
   [52.228, 21.002],
   [52.229, 21.0025],
@@ -128,18 +130,23 @@ const newPlace = () => ({
   navigate: false,
   tolerance: 100,
 });
-function mapView(el, p, trail = [], change) {
-  const map = L.map(el, { scrollWheelZoom: false }).setView(p.center, 16);
+function tiles(map) {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution:
       '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
-  const rings = ["near", "inside"].map((k, i) =>
+}
+function mapView(el, p, trail = [], change) {
+  const map = L.map(el, { scrollWheelZoom: false }).setView(p.center, 16);
+  tiles(map);
+  const keys = p.horizon ? ["horizon", "near", "inside"] : ["near", "inside"];
+  const rings = keys.map((k, i) =>
     L.circle(p.center, {
       radius: p[k],
       weight: 2,
-      color: i ? "#087667" : "#305cce",
+      color: { inside: "#087667", near: "#305cce", horizon: "#9458ba" }[k],
+      fillOpacity: 0.07,
     }).addTo(map),
   );
   const tolerance = L.circle(p.center, {
@@ -178,9 +185,7 @@ function mapView(el, p, trail = [], change) {
       tolerance.setLatLng(p.center).setRadius(p.tolerance).addTo(map);
     else tolerance.remove();
     center.setLatLng(p.center);
-    rings.forEach((r, i) =>
-      r.setLatLng(p.center).setRadius((i ? p.inside : p.near) || 1),
-    );
+    rings.forEach((r, i) => r.setLatLng(p.center).setRadius(p[keys[i]] || 1));
   }
   if (change)
     map.on("click", (e) => {
@@ -272,7 +277,7 @@ function editor(d, index) {
           }
         }),
       );
-      for (const k of ["inside", "near"])
+      for (const k of ["inside", "near", "horizon"])
         field(area, p, k, tr(k) + " (m)", "number", () => {
           if (p[k] > 0) view.update();
         });
@@ -311,52 +316,240 @@ function editor(d, index) {
     save(c);
   };
 }
+const filters = { place: "", from: "", to: "", local: true, list: false };
+let activeMap;
 function historyView() {
-  const rows = data.logs.filter((r) => !only || r.sensor);
+  activeMap?.remove();
+  activeMap = null;
+  const names = new Map();
+  for (const r of data.logs) if (r.id) names.set(r.id, r.name);
+  for (const d of data.config.devices)
+    for (const p of d.places) names.set(prefix(d, p), d.name + " · " + p.name);
+  if (!filters.list && !filters.place)
+    filters.place =
+      data.logs.find((r) => r.pos && r.zone !== "outside")?.id ||
+      data.logs.find((r) => r.pos)?.id ||
+      names.keys().next().value ||
+      "";
   main.innerHTML =
     title(
       tr("logs"),
-      `<label><input id="only" type="checkbox" ${only ? "checked" : ""}> ${tr("requests")}</label>`,
+      button("reload", "↻") +
+        button("timeline", "⌖ " + tr("map"), filters.list ? "" : "primary") +
+        button("list", "☷ " + tr("list"), filters.list ? "primary" : ""),
     ) +
-    "<article>" +
-    (rows
-      .map(
-        (r, i) =>
-          `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination"].includes(r.reason) ? "⛔ " : ""}${tr(r.reason)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${esc(r.sensor || r.detail)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.place && r.pos ? button("map" + i, "⌖ GPS") : ""}</div>`,
-      )
-      .join("") || tr("empty")) +
-    "</article>";
+    `<article class="journey"><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
+ ${["from", "to"].map((k) => "<label>" + tr(k) + '<input type="datetime-local" id="' + k + '"></label>').join("")}</div>
+ <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div id="results"></div></article>`;
+  for (const k of ["place", "from", "to"]) {
+    const el = $("#" + k);
+    el.value = filters[k];
+    el.onchange = () => {
+      filters[k] = el.value;
+      draw();
+    };
+  }
+  $("#local").checked = filters.local;
+  $("#local").onchange = (e) => {
+    filters.local = e.target.checked;
+    draw();
+  };
+  $("#only").checked = only;
   $("#only").onchange = (e) => {
     only = e.target.checked;
+    draw();
+  };
+  $("#list").onclick = () => {
+    filters.list = true;
     historyView();
   };
-  rows.forEach((r, i) => {
-    const b = $("#map" + i);
-    if (!b) return;
-    b.onclick = () => {
-      dialog.innerHTML =
-        title(esc(r.name), button("close", "×")) +
-        `<code>${esc(r.sensor)} ${esc(r.detail)}</code><p>${stamp(r.time)} · ${tr(r.reason)} · ${tr(r.zone)} ${meters(r.meters)} · ${tr("destination")} ${meters(r.target)} · ${tr("gear")} ${esc(r.gear || "—")}</p><div class="map"></div><input id="seek" type="range" min="0" max="${r.trail.length - 1}" value="${r.trail.length - 1}"><output></output>`;
-      dialog.showModal();
-      $("#close").onclick = () => dialog.close();
-      const { map } = mapView(dialog.querySelector(".map"), r.place, r.trail);
-      const dot = L.circleMarker(r.pos, {
-        radius: 12,
-        color: "#832b10",
-        weight: 3,
-      }).addTo(map);
-      const seek = () => {
-        const a = r.trail[$("#seek").value];
-        if (a) {
-          dot.setLatLng(a.slice(0, 2));
-          $("output").textContent =
-            stamp(a[2]) + " · " + a.slice(0, 2).join(", ");
-        }
-      };
-      $("#seek").oninput = seek;
-      seek();
+  $("#timeline").onclick = () => {
+    filters.list = false;
+    historyView();
+  };
+  $("#reset").onclick = () => {
+    filters.from = filters.to = "";
+    filters.local = only = false;
+    historyView();
+  };
+  $("#reload").onclick = () => refresh().catch((e) => alert(e.message));
+  function draw() {
+    activeMap?.remove();
+    activeMap = null;
+    const start = filters.from ? new Date(filters.from).getTime() : -Infinity;
+    const end = filters.to ? new Date(filters.to).getTime() + 59999 : Infinity;
+    const current = data.config.devices.flatMap((d) =>
+      d.places.filter((p) => prefix(d, p) === filters.place),
+    )[0];
+    const inRange = (r) => r.time >= start && r.time <= end;
+    const inZone = (r) =>
+      !filters.local ||
+      (r.pos &&
+        (r.place?.horizon
+          ? r.zone !== "outside"
+          : current
+            ? r.meters <= current.horizon
+            : r.zone !== "outside"));
+    const records = data.logs.filter(
+      (r) => !filters.place || r.id === filters.place,
+    );
+    const rows = records.filter(
+      (r) => inRange(r) && inZone(r) && (!only || r.sensor),
+    );
+    $("#count").textContent = rows.length + " / " + records.length;
+    const out = $("#results");
+    out.textContent = tr("empty");
+    if (!rows.length) return;
+    if (filters.list) {
+      out.innerHTML = rows
+        .map(
+          (r, i) =>
+            `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination"].includes(r.reason) ? "⛔ " : ""}${tr(r.reason)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${esc(r.sensor || r.detail)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.trail?.length ? button("map" + i, "⌖ GPS") : ""}</div>`,
+        )
+        .join("");
+      rows.forEach((r, i) => {
+        const b = $("#map" + i);
+        if (b) b.onclick = () => showDetail(r);
+      });
+      return;
+    }
+    const events = [],
+      segments = [];
+    let segment = [];
+    for (const r of records.slice().reverse()) {
+      if (!inRange(r)) continue;
+      if (!r.pos || !inZone(r)) {
+        segment = [];
+        continue;
+      }
+      if (!only || r.sensor) events.push(r);
+      if (
+        !segment.length ||
+        r.time - segment.at(-1).time > 900000 ||
+        r.reason === "unknown"
+      ) {
+        segment = [];
+        segments.push(segment);
+      }
+      segment.push(r);
+    }
+    if (!events.length) return;
+    out.innerHTML = `<div id="route" class="map"></div><div class="row legend"><span>● ${tr("inside")}</span><span>● ${tr("near")}</span><span>● ${tr("horizon")}</span></div><div id="track"></div><input id="cursor" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div class="row" id="commands"></div>`;
+    const p = events.at(-1).place || current;
+    const map = (activeMap = p ? mapView($("#route"), p).map : L.map("route"));
+    if (!p) tiles(map);
+    const bounds = L.latLngBounds([]);
+    for (const part of segments) {
+      const line = part.map((r) => r.pos);
+      line.forEach((pt) => bounds.extend(pt));
+      L.polyline(line, { color: "#174c79", weight: 4, opacity: 0.8 }).addTo(
+        map,
+      );
+    }
+    if (p) bounds.extend(p.center);
+    map.fitBounds(bounds, { padding: [40, 45], maxZoom: 17 });
+    const cursor = $("#cursor"),
+      first = events[0].time,
+      span = events.at(-1).time - first;
+    cursor.max = span || events.length - 1;
+    const dot = L.circleMarker(events[0].pos, {
+      color: "white",
+      fillColor: "#102e40",
+      fillOpacity: 1,
+      radius: 9,
+    }).addTo(map);
+    function select(i) {
+      const r = events[i];
+      cursor.value = span ? r.time - first : i;
+      dot.setLatLng(r.pos).bringToFront();
+      if (!map.getBounds().contains(r.pos)) map.panTo(r.pos);
+      $("#reading").innerHTML =
+        `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.reason)} ${tr(r.status || "")}<code>${esc(r.sensor || r.detail)}</code>`;
+    }
+    cursor.oninput = () => {
+      const t = +cursor.value;
+      let i = events.findIndex((r) => r.time - first >= t);
+      if (
+        i > 0 &&
+        t - (events[i - 1].time - first) < events[i].time - first - t
+      )
+        i--;
+      select(span ? i : t);
+      cursor.value = t;
     };
-  });
+    events.forEach((r, i) => {
+      if (!r.sensor) {
+        L.circleMarker(r.pos, {
+          radius: 3,
+          color: "#174c79",
+          weight: 1,
+          fillOpacity: 1,
+        })
+          .addTo(map)
+          .on("click", () => select(i));
+        return;
+      }
+      const label =
+        (r.action === "open" ? "↑ OPEN" : "↓ CLOSE") +
+        (r.status === "sent" ? "" : " · " + tr(r.status));
+      const color =
+        r.status !== "sent"
+          ? "#736575"
+          : r.action === "open"
+            ? "#087667"
+            : "#be471a";
+      const pin = L.marker(r.pos, {
+        icon: L.divIcon({
+          className: "command",
+          iconSize: [80, 24],
+          iconAnchor: [40, r.action === "open" ? 38 : -10],
+          html: '<span style="background:' + color + '">' + label + "</span>",
+        }),
+      }).addTo(map);
+      pin.bindTooltip(stamp(r.time)).on("click", () => select(i));
+      for (const parent of ["commands", "track"]) {
+        const b = document.createElement("button");
+        b.title = label + " · " + stamp(r.time);
+        b.style.background = color;
+        if (parent === "track")
+          b.style.left =
+            100 *
+              (span
+                ? (r.time - first) / span
+                : i / Math.max(1, events.length - 1)) +
+            "%";
+        else
+          b.textContent =
+            label + " · " + new Date(r.time).toLocaleTimeString(lang);
+        b.onclick = () => select(i);
+        $("#" + parent).append(b);
+      }
+    });
+    select(events.length - 1);
+  }
+  draw();
+}
+function showDetail(r) {
+  dialog.innerHTML =
+    title(esc(r.name), button("close", "×")) +
+    `<code>${esc(r.sensor)} ${esc(r.detail)}</code><p>${stamp(r.time)} · ${tr(r.reason)} · ${tr(r.zone)} ${meters(r.meters)} · ${tr("destination")} ${meters(r.target)} · ${tr("gear")} ${esc(r.gear || "—")}</p><div class="map"></div><input id="seek" type="range" min="0" max="${r.trail.length - 1}" value="${r.trail.length - 1}"><output></output>`;
+  dialog.showModal();
+  $("#close").onclick = () => dialog.close();
+  const { map } = mapView(dialog.querySelector(".map"), r.place, r.trail);
+  const dot = L.circleMarker(r.pos, {
+    radius: 12,
+    color: "#832b10",
+    weight: 3,
+  }).addTo(map);
+  const seek = () => {
+    const a = r.trail[$("#seek").value];
+    if (a) {
+      dot.setLatLng(a.slice(0, 2));
+      $("output").textContent = stamp(a[2]) + " · " + a.slice(0, 2).join(", ");
+    }
+  };
+  $("#seek").oninput = seek;
+  seek();
 }
 async function settings() {
   const c = structuredClone(data.config);
@@ -413,7 +606,7 @@ async function settings() {
 }
 refresh().catch((e) => (main.textContent = e.message));
 setInterval(() => {
-  if (!dialog.open && page !== "settings" && !document.hidden)
+  if (!dialog.open && page === "devices" && !document.hidden)
     refresh().catch(() => {
       $("header").textContent = tr("disconnected");
     });

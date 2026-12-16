@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { writeFile, rename } from "node:fs/promises";
-import { sample, decide, validate, sources, prefix } from "./web/rules.mjs";
+import {
+  trend,
+  sample,
+  decide,
+  validate,
+  sources,
+  prefix,
+} from "./web/rules.mjs";
 
 export function createRuntime({
   ha,
@@ -23,7 +30,9 @@ export function createRuntime({
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
-  const trails = new Map(),
+  const trends = new Map(),
+    proximity = new Map(),
+    trails = new Map(),
     last = new Map();
   function enqueue(task) {
     const done = queue.then(task);
@@ -38,7 +47,16 @@ export function createRuntime({
   }
   function log(row) {
     logs.unshift({ time: Date.now(), ...row });
-    logs.length = Math.min(500, logs.length);
+    // Keep distant GPS traffic from evicting arrivals and local routes.
+    const distant = (r) => r.zone === "outside" && r.reason === "sample";
+    const group = distant(row);
+    if (logs.length > 500) {
+      let count = 0;
+      const excess = logs.findIndex(
+        (r) => distant(r) === group && ++count > 500,
+      );
+      if (excess >= 0) logs.splice(excess, 1);
+    }
     if (!saving) {
       saving = true;
       setTimeout(() => {
@@ -76,30 +94,56 @@ export function createRuntime({
     });
     if (!result.ok) throw Error(id + " HTTP " + result.status);
   }
+  function updateProximity(id, now, direction) {
+    trends.set(id, direction);
+    for (const [suffix, value] of Object.entries({
+      zone: now.pos ? now.zone : "unavailable",
+      trend: direction,
+    })) {
+      const sensor = "sensor." + id + "_proximity_" + suffix;
+      if (proximity.get(sensor) === value) continue;
+      proximity.set(sensor, value);
+      enqueue(() => publish(sensor, value)).catch((e) => {
+        proximity.delete(sensor);
+        log({ reason: "error", detail: e.message });
+      });
+    }
+  }
   function sync() {
+    trends.clear();
+    proximity.clear();
     trails.clear();
     if (!connected) return;
     const wanted = new Set(outputs());
+    for (const { id } of places())
+      for (const suffix of ["zone", "trend"])
+        wanted.add("sensor." + id + "_proximity_" + suffix);
     for (const id of new Set([
       ...wanted,
       ...[...states.values()]
         .filter(
           (s) =>
             s.attributes?.geo_trigger === true &&
-            /^sensor\.(car|tracker)_.+_place_.+_(open|close)_request$/.test(
+            /^sensor\.(car|tracker)_.+_place_.+_((open|close)_request|proximity_(zone|trend))$/.test(
               s.entity_id,
             ),
         )
         .map((s) => s.entity_id),
     ])) {
-      if (wanted.has(id) && states.get(id)?.attributes?.geo_trigger === true)
+      if (
+        wanted.has(id) &&
+        (/_proximity_(zone|trend)$/.test(id) ||
+          states.get(id)?.attributes?.geo_trigger === true)
+      )
         continue;
       enqueue(() => publish(id, wanted.has(id) ? "idle" : null)).catch((e) =>
         log({ reason: "error", detail: e.message }),
       );
     }
     for (const { d, p, id } of places()) {
-      const { pos } = sample(d, p, states);
+      const now = sample(d, p, states);
+      const { pos } = now;
+      updateProximity(id, now, "unknown");
       if (pos) trails.set(id, [[...pos, Date.now()]]);
     }
   }
@@ -110,6 +154,8 @@ export function createRuntime({
       if (!sources(d).includes(key)) continue;
       const prev = sample(d, p, states);
       const now = sample(d, p, { get: (k) => (k === key ? s : states.get(k)) });
+      if (key === d.position)
+        updateProximity(id, now, trend(prev.meters, now.meters));
       const result = decide(d, p, prev, now, key);
       const time = Date.now();
       let trail = (trails.get(id) || []).filter((a) => time - a[2] < 900000);
@@ -117,14 +163,32 @@ export function createRuntime({
       else if (key === d.position || !trail.length)
         trail = [...trail.slice(-59), [...now.pos, time]];
       trails.set(id, trail);
+      if (
+        result.reason === "sample" &&
+        key !== d.position &&
+        prev.gear === now.gear &&
+        prev.present === now.present &&
+        prev.target === now.target
+      )
+        continue;
+      if (
+        result.reason === "sample" &&
+        key === d.position &&
+        now.zone === prev.zone &&
+        now.pos?.every((v, i) => v === prev.pos[i]) &&
+        logs.some((r) => r.id === id && time - r.time < 60000)
+      )
+        continue;
       const row = log({
+        trend: trends.get(id),
+        place: p,
         time,
         id,
         name: d.name + " · " + p.name,
         source: key,
         ...now,
         ...result,
-        ...(result.reason !== "sample" ? { place: p, trail } : {}),
+        ...(result.reason !== "sample" ? { trail } : {}),
       });
       if (!result.action) continue;
       const sensor = "sensor." + id + "_" + result.action + "_request";
@@ -192,7 +256,11 @@ export function createRuntime({
       home,
       connected,
       entities: [...states.keys()].sort(),
-      live: places().map(({ d, p, id }) => ({ id, ...sample(d, p, states) })),
+      live: places().map(({ d, p, id }) => ({
+        id,
+        trend: trends.get(id),
+        ...sample(d, p, states),
+      })),
     }),
     widgetView: () => ({
       connected,
