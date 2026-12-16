@@ -138,7 +138,7 @@ function tiles(map) {
   }).addTo(map);
 }
 function mapView(el, p, trail = [], change) {
-  const map = L.map(el, { scrollWheelZoom: false }).setView(p.center, 16);
+  const map = L.map(el, { zoomAnimation: false, scrollWheelZoom: false }).setView(p.center, 16);
   tiles(map);
   const keys = p.horizon ? ["horizon", "near", "inside"] : ["near", "inside"];
   const rings = keys.map((k, i) =>
@@ -436,7 +436,7 @@ function historyView() {
     if (!events.length) return;
     out.innerHTML = `<div id="route" class="map"></div><div class="row legend"><span>● ${tr("inside")}</span><span>● ${tr("near")}</span><span>● ${tr("horizon")}</span></div><div id="track"></div><input id="cursor" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div class="row" id="commands"></div>`;
     const p = events.at(-1).place || current;
-    const map = (activeMap = p ? mapView($("#route"), p).map : L.map("route"));
+    const map = (activeMap = p ? mapView($("#route"), p).map : L.map("route", { zoomAnimation: false }));
     if (!p) tiles(map);
     const bounds = L.latLngBounds([]);
     for (const part of segments) {
@@ -447,7 +447,7 @@ function historyView() {
       );
     }
     if (p) bounds.extend(p.center);
-    map.fitBounds(bounds, { padding: [40, 45], maxZoom: 17 });
+    map.fitBounds(bounds, { padding: [40, 45], maxZoom: 17, animate: false });
     const cursor = $("#cursor"),
       first = events[0].time,
       span = events.at(-1).time - first;
@@ -462,7 +462,7 @@ function historyView() {
       const r = events[i];
       cursor.value = span ? r.time - first : i;
       dot.setLatLng(r.pos).bringToFront();
-      if (!map.getBounds().contains(r.pos)) map.panTo(r.pos);
+      if (!map.getBounds().contains(r.pos)) map.panTo(r.pos, { animate: false });
       $("#reading").innerHTML =
         `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.reason)} ${tr(r.status || "")}<code>${esc(r.sensor || r.detail)}</code>`;
     }
