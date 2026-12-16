@@ -22,6 +22,7 @@ const config = {
       name: "Tesla",
       position: "device_tracker.test",
       gear: "sensor.gear",
+      presence: "binary_sensor.driver",
       places: [
         {
           name: "Dom",
@@ -46,6 +47,7 @@ sink.snapshot(
       attributes: { latitude: 52, longitude: 21 },
     },
     { entity_id: "sensor.gear", state: "p" },
+    { entity_id: "binary_sensor.driver", state: "on" },
   ],
   null,
   {},

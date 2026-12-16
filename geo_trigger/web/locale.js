@@ -23,6 +23,8 @@ const words = {
   holders:
     "Held by|Podtrzymuje|Gehalten von|Mantiene|Maintenu par|Mantenuto da|Mantido por",
   released: "Release|Zwolnij|Freigeben|Liberar|Libérer|Rilascia|Libertar",
+  requestTimeout: "Open and close request timeout (min)|Limit czasu żądań otwarcia i zamknięcia (min)|Zeitlimit für Öffnen und Schließen (Min.)|Tiempo límite de apertura y cierre (min)|Délai des demandes d’ouverture et de fermeture (min)|Durata massima delle richieste di apertura e chiusura (min)|Limite das solicitações de abertura e fecho (min)",
+  timeout: "Request expired|Upłynął limit czasu żądania|Anforderung abgelaufen|Solicitud caducada|Demande expirée|Richiesta scaduta|Pedido expirado",
   releaseLog:
     "Released|Zwolniono|Freigegeben|Liberado|Libéré|Rilasciato|Libertado",
   active: "Active|Aktywne|Aktiv|Activo|Actif|Attivo|Ativo",
@@ -70,7 +72,7 @@ const words = {
   near: "Near|W pobliżu|In der Nähe|Cerca|Proche|Vicino|Perto",
   outside: "Outside|Poza strefą|Außerhalb|Fuera|Extérieur|Fuori|Fora",
   drive:
-    "Inside · D opens, P closes|W środku · D otwiera, P zamyka|Innen · D öffnet, P schließt|Dentro · D abre, P cierra|Intérieur · D ouvre, P ferme|Dentro · D apre, P chiude|Dentro · D abre, P fecha",
+    "Inside + occupancy · D opens, P closes|Inside + obecność · D otwiera, P zamyka|Innen + Anwesenheit · D öffnet, P schließt|Dentro + presencia · D abre, P cierra|Intérieur + présence · D ouvre, P ferme|Dentro + presenza · D apre, P chiude|Dentro + presença · D abre, P fecha",
   navigate:
     "Require destination on arrival|Wymagaj celu przy przyjeździe|Ziel bei Ankunft erforderlich|Exigir destino al llegar|Exiger la destination à l’arrivée|Richiedi meta all’arrivo|Exigir destino à chegada",
   tolerance:
@@ -86,6 +88,7 @@ const words = {
   unknown:
     "No GPS baseline|Brak pozycji odniesienia|GPS-Referenz fehlt|Sin referencia GPS|Sans référence GPS|Senza riferimento GPS|Sem referência GPS",
   arrival: "Arrival|Przyjazd|Ankunft|Llegada|Arrivée|Arrivo|Chegada",
+  passed: "Passed by|Przejazd obok|Vorbeifahrt|Paso de largo|Passage sans entrée|Passaggio senza ingresso|Passagem sem entrada",
   departure: "Departure|Wyjazd|Abfahrt|Salida|Départ|Partenza|Partida",
   sample: "Update|Odczyt|Messung|Lectura|Relevé|Lettura|Leitura",
   sent: "Sent|Wysłano|Gesendet|Enviado|Envoyé|Inviato|Enviado",

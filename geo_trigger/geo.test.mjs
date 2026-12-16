@@ -60,7 +60,7 @@ test("direction, missing GPS, presence and destination", () => {
     near = state(52.001),
     inside = state(52);
   assert.equal(go(far, near), "open");
-  assert.equal(go(far, inside), "open");
+  assert.equal(go(far, inside), undefined);
   assert.equal(go(near, inside), undefined);
   assert.equal(go(inside, near), "close");
   assert.equal(go(near, far), undefined);
@@ -452,4 +452,242 @@ test("Core handoff stops REST writes across restarts and only sends derived stat
   assert.equal(views.at(-1).connected, false);
   await restored.stop();
   assert.deepEqual(calls, []);
+});
+test("arrival survives horizon and parking outside until exit, inside or loss of occupancy", async () => {
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  let sink;
+  const r = createRuntime({
+    file,
+    ha: {
+      connect(x) {
+        sink = x;
+      },
+    },
+  });
+  await r.configure(c);
+  let live;
+  await new Promise((resolve) =>
+    r.subscribeEntities((view) => {
+      live = view;
+      resolve();
+    }),
+  );
+  sink.snapshot(
+    [
+      { entity_id: d.position, ...gps(52.02) },
+      { entity_id: d.destination, ...gps(52) },
+      { entity_id: d.presence, state: "on" },
+      { entity_id: d.gear, state: "d" },
+    ],
+    null,
+    {},
+  );
+  const send = (entity_id, new_state) =>
+    sink.event({ data: { entity_id, new_state } });
+  const move = (lat) => send(d.position, gps(lat));
+  const check = (action) => {
+    assert.equal(r.panel().groups[0].command, action);
+    for (const base of ["sensor.place_dom", "sensor.car_lodz_1_place_dom"])
+      for (const kind of ["open", "close"])
+        assert.equal(
+          live.entities.find((e) => e.id === base + "_" + kind + "_request")
+            .value,
+          String(action === kind),
+        );
+  };
+  move(52.001);
+  check("open");
+  move(52.005);
+  check("open");
+  move(52.001);
+  check("open");
+  assert.equal(
+    r.panel().logs.filter((row) => row.reason === "arrival").length,
+    1,
+  );
+  send(d.gear, { state: "p" });
+  check("open");
+  send(d.presence, { state: "unavailable" });
+  check("open");
+  send(d.presence, { state: "off" });
+  check("idle");
+  assert.equal(r.panel().logs[0].cleared, "open");
+  move(52.005);
+  check("idle");
+  move(52.02);
+  check("idle");
+  send(d.presence, { state: "on" });
+  check("idle");
+  move(52.005);
+  move(52.001);
+  check("open");
+  move(52.005);
+  move(null);
+  check("open");
+  move(52.02);
+  check("close");
+  move(52.021);
+  check("close");
+  move(52.005);
+  check("idle");
+  move(52.001);
+  move(52);
+  check("idle");
+  send(d.gear, { state: "d" });
+  check("open");
+  move(null);
+  check("idle");
+  move(52);
+  send(d.gear, { state: "p" });
+  check("close");
+  send(d.presence, { state: "unavailable" });
+  check("idle");
+  await r.stop();
+});
+test("gear requests require explicit occupancy and an inside fix", () => {
+  for (const [a, b] of [
+    ["p", "d"],
+    ["d", "p"],
+  ]) {
+    for (const presence of ["off", "unknown", "unavailable"])
+      assert.equal(
+        decide(d, p, state(52, a), state(52, b, presence), d.gear).action,
+        undefined,
+      );
+    assert.equal(
+      decide({ ...d, presence: "" }, p, state(52, a), state(52, b), d.gear)
+        .action,
+      undefined,
+    );
+    for (const lat of [52.001, 52.005, 52.02, null])
+      assert.equal(
+        decide(d, p, state(52, a), state(lat, b), d.gear).action,
+        undefined,
+      );
+  }
+});
+
+test("a missed entry cannot override another arrival or replay after release", async () => {
+  let sink;
+  const r = createRuntime({
+    file: (await mkdtemp(tmpdir() + "/geo-")) + "/state",
+    ha: { connect(x) { sink = x; } },
+    request: async () => ({ ok: true }),
+  });
+  const devices = ["a", "b"].map((name) => ({
+    name,
+    type: "tracker",
+    position: "device_tracker." + name,
+    places: [{ ...p, drive: false, navigate: false }],
+  }));
+  await r.configure({ ...c, devices });
+  sink.snapshot(devices.map(({ position }) => ({
+    entity_id: position,
+    ...gps(52.02),
+  })), null, {});
+  const move = (i, lat) => sink.event({
+    data: { entity_id: devices[i].position, new_state: gps(lat) },
+  });
+  move(0, 52.001);
+  move(1, 52.001);
+  move(0, 52.02);
+  assert.equal(r.panel().groups[0].command, "open");
+  assert.equal(r.panel().logs[0].status, "blocked");
+  move(1, 52);
+  assert.equal(r.panel().groups[0].command, "idle");
+  move(0, 52.001);
+  await r.release({ id: r.panel().live[0].id });
+  move(0, 52.02);
+  assert.equal(r.panel().groups[0].command, "idle");
+  await r.stop();
+});
+
+test("open and close time out without new events, including across restart", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
+  const tickMs = (ms) => t.mock.timers.tick(ms);
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  let sink, live;
+  const start = () => createRuntime({
+    file,
+    ha: { connect(x) { sink = x; } },
+  });
+  let r = start();
+  await r.configure(c);
+  assert.equal(r.panel().config.requestTimeoutMinutes, 15);
+  for (const n of [0, -1, 0.5, null, "15"])
+    assert.throws(() => validate({ ...c, requestTimeoutMinutes: n }));
+  const connect = async (lat) => {
+    await new Promise((resolve) => r.subscribeEntities((view) => {
+      live = view;
+      resolve();
+    }));
+    sink.snapshot([
+      { entity_id: d.position, ...gps(lat) },
+      { entity_id: d.destination, ...gps(52) },
+      { entity_id: d.presence, state: "on" },
+    ], null, {});
+  };
+  const move = (lat) => sink.event({
+    data: { entity_id: d.position, new_state: gps(lat) },
+  });
+  const check = (command) => {
+    assert.equal(r.panel().groups[0].command, command);
+    for (const e of live.entities.filter((e) => e.kind.endsWith("_request")))
+      assert.equal(e.value, String(e.kind === command + "_request"));
+  };
+  await connect(52.02);
+  move(52.001);
+  tickMs(600000);
+  move(52.005);
+  move(52.001);
+  await r.stop();
+  r = start();
+  await connect(52.001);
+  tickMs(299999);
+  check("open");
+  tickMs(1);
+  check("idle");
+  assert.equal(r.panel().logs[0].reason, "timeout");
+  move(52.02);
+  check("idle");
+  move(52.001);
+  move(52.02);
+  check("close");
+  tickMs(30000);
+  await r.configure({ ...c, requestTimeoutMinutes: 1 });
+  tickMs(29999);
+  check("close");
+  tickMs(1);
+  check("idle");
+  assert.equal(r.panel().logs[0].cleared, "close");
+  await r.stop();
+});
+
+test("each car has its own deadline while the shared gate remains open", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
+  let sink;
+  const r = createRuntime({
+    file: (await mkdtemp(tmpdir() + "/geo-")) + "/state",
+    ha: { connect(x) { sink = x; } },
+    request: async () => ({ ok: true }),
+  });
+  const cars = ["A", "B"].map((name) => ({
+    ...d, name, gear: "sensor." + name.toLowerCase(),
+  }));
+  await r.configure({ ...c, devices: cars, requestTimeoutMinutes: 2 });
+  sink.snapshot([
+    { entity_id: d.position, ...gps(52) },
+    { entity_id: d.presence, state: "on" },
+    ...cars.map(({ gear }) => ({ entity_id: gear, state: "p" })),
+  ], null, {});
+  for (const car of cars) {
+    sink.event({ data: { entity_id: car.gear, new_state: { state: "d" } } });
+    t.mock.timers.tick(60000);
+  }
+  assert.deepEqual(r.panel().groups[0].holders, ["B"]);
+  assert.equal(r.panel().groups[0].command, "open");
+  t.mock.timers.tick(60000);
+  assert.equal(r.panel().groups[0].command, "idle");
+  assert.equal(r.panel().logs.some((row) => row.action === "close"), false);
+  await r.stop();
 });

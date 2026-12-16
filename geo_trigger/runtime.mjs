@@ -20,25 +20,31 @@ export function createRuntime({
 }) {
   const holds = new Map(),
     versions = new Map();
-  let config = {
+  let config = validate({
       places: [],
       devices: [],
       language: "auto",
       widgetsAdminOnly: false,
-    },
+    }),
     logs = [],
     states = new Map(),
     connected = false,
     home,
     queue = Promise.resolve(),
     native = false,
-    saving = false;
+    saveTimer;
   try {
     const data = JSON.parse(readFileSync(file, "utf8"));
     config = validate(data.config);
     native = data.native === true;
     logs = data.logs;
-    for (const [id, reason] of data.holds || []) holds.set(id, reason);
+    for (const [id, held] of data.holds || []) {
+      // Older versions only recorded the activation time in the journey log.
+      held.startedAt ??= logs.find((r) =>
+        r.id === id && r.action === held.action && r.status === "active"
+      )?.time ?? Date.now();
+      holds.set(id, held);
+    }
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
@@ -72,12 +78,12 @@ export function createRuntime({
       );
       if (excess >= 0) logs.splice(excess, 1);
     }
-    if (!saving) {
-      saving = true;
-      setTimeout(() => {
-        saving = false;
+    if (!saveTimer) {
+      saveTimer = setTimeout(() => {
+        saveTimer = undefined;
         enqueue(() => persist());
-      }, 500).unref();
+      }, 500);
+      saveTimer.unref();
     }
     return logs[0];
   }
@@ -186,22 +192,69 @@ export function createRuntime({
       log({ id: row?.id, name: row?.name, reason: "error", detail: e.message });
     });
   }
-  function expired(held, now) {
+  function clearRequest({ id, d, p }, reason, source) {
+    const cleared = holds.get(id).action;
+    holds.delete(id);
+
+    const row = log({
+      id,
+      name: d.name + " · " + p.name,
+      reason,
+      source,
+      cleared,
+      sensor: "sensor." + id + "_" + cleared + "_request",
+      place: p,
+      ...sample(d, p, states),
+      ...group(p),
+    });
+    if (connected) publishGroup(p, row);
+  }
+  let timer, nextDeadline = Infinity;
+  const deadline = (held) => held.startedAt + config.requestTimeoutMinutes * 60000;
+  function expireRequests() {
+    const now = Date.now();
+    let changed = false;
+    for (const item of places()) {
+      const held = holds.get(item.id);
+      if (!held || deadline(held) > now) continue;
+      clearRequest(item, "timeout", config.requestTimeoutMinutes + " min");
+      changed = true;
+    }
+    return changed;
+  }
+  function scheduleTimeout() {
+    clearTimeout(timer);
+    nextDeadline = Infinity;
+    for (const held of holds.values())
+      nextDeadline = Math.min(nextDeadline, deadline(held));
+    if (!holds.size) return;
+    timer = setTimeout(() => {
+      if (expireRequests()) notifyCore();
+      scheduleTimeout();
+    }, Math.min(2147483647, Math.max(0, nextDeadline - Date.now())));
+    timer.unref();
+  }
+  function expired(held, now, d, p) {
+    if (held.reason === "arrival")
+      return now.zone === "inside" || now.zone === "outside" || now.empty;
+    if (held.reason === "passed") return now.zone !== "outside";
     if (!now.present) return true;
-    if (!now.pos) return held.action === "close";
-    if (held.reason === "arrival" && held.gpsOnly && now.zone === "inside")
-      return true;
-    if (held.reason === "D")
-      return now.zone !== "inside" || ["p", "park"].includes(now.gear);
-    if (held.reason === "P")
-      return now.zone !== "inside" || !["p", "park"].includes(now.gear);
-    if (held.reason === "departure") return now.zone !== "near";
-    return ["outside", "horizon"].includes(now.zone);
+    if (held.reason === "D" || held.reason === "P") {
+      if (!p.drive || !d.presence || now.zone !== "inside") return true;
+      const parked = ["p", "park"].includes(now.gear);
+      return held.reason === "D" ? parked : !parked;
+    }
+    return now.zone !== "near";
   }
   function arbitrate(p, d, row) {
+    const held = holds.get(row.id);
+    // Only an outstanding arrival can turn a missed entry into a close.
+    if (held?.reason === "arrival" && row.zone === "outside" && !row.empty) {
+      row.action = "close";
+      row.reason = "passed";
+    }
     const { id, action, reason } = row;
-    const held = holds.get(id);
-    if (!action && (!held || !expired(held, row))) return;
+    if (!action && (!held || !expired(held, row, d, p))) return;
     holds.delete(id);
     if (action) {
       row.sensor = "sensor." + id + "_" + action + "_request";
@@ -225,13 +278,18 @@ export function createRuntime({
         }
       }
       if (action === "close" && group(p).holders.length) row.status = "blocked";
-      else if (expired({ reason }, row)) row.status = "releaseLog";
-      else holds.set(id, { action, reason, gpsOnly: !p.drive && !d.presence });
+      else if (expired({ reason }, row, d, p)) row.status = "releaseLog";
+      else holds.set(id, {
+        action,
+        reason,
+        startedAt: held?.action === action ? held.startedAt : row.time,
+      });
     } else {
       row.reason = "releaseLog";
       row.cleared = held.action;
       row.sensor = "sensor." + id + "_" + held.action + "_request";
     }
+    scheduleTimeout();
     Object.assign(row, group(p));
     publishGroup(p, row);
   }
@@ -289,11 +347,13 @@ export function createRuntime({
     trails.clear();
     for (const id of holds.keys())
       if (!places().some((x) => x.id === id)) holds.delete(id);
+    expireRequests();
+    scheduleTimeout();
     if (!connected) return notifyCore();
     const wanted = new Set(outputs());
     for (const { d, p, id } of places()) {
       const now = sample(d, p, states);
-      if (holds.has(id) && (!now.pos || expired(holds.get(id), now)))
+      if (holds.has(id) && expired(holds.get(id), now, d, p))
         holds.delete(id);
       for (const suffix of ["zone", "trend"])
         wanted.add("sensor." + id + "_proximity_" + suffix);
@@ -323,7 +383,8 @@ export function createRuntime({
   function event({ data: { entity_id: key, new_state: s } }) {
     if (s?.last_updated && states.get(key)?.last_updated >= s.last_updated)
       return;
-    let changed = false;
+    let changed = Date.now() >= nextDeadline && expireRequests();
+    if (changed) scheduleTimeout();
     for (const { d, p, id } of places()) {
       if (!sources(d).includes(key)) continue;
       changed = true;
@@ -332,6 +393,11 @@ export function createRuntime({
       if (key === d.position)
         updateProximity(id, now, trend(prev.meters, now.meters));
       const result = decide(d, p, prev, now, key);
+      // A return from horizon to near is still the same active arrival.
+      if (result.reason === "arrival" && holds.get(id)?.reason === "arrival") {
+        result.reason = "sample";
+        delete result.action;
+      }
       const time = Date.now();
       let trail = (trails.get(id) || []).filter((a) => time - a[2] < 900000);
       if (!now.pos) trail = [];
@@ -343,6 +409,7 @@ export function createRuntime({
         key !== d.position &&
         prev.gear === now.gear &&
         prev.present === now.present &&
+        prev.empty === now.empty &&
         prev.target === now.target
       )
         continue;
@@ -424,22 +491,8 @@ export function createRuntime({
     async release({ id }) {
       const item = places().find((x) => x.id === id);
       if (!item || !holds.has(id)) throw Error("No active request");
-      const cleared = holds.get(id).action;
-      holds.delete(id);
-      const { d, p } = item;
-
-      const row = log({
-        id,
-        name: d.name + " · " + p.name,
-        reason: "releaseLog",
-        source: "UI",
-        cleared,
-        sensor: "sensor." + id + "_" + cleared + "_request",
-        place: p,
-        ...sample(d, p, states),
-        ...group(p),
-      });
-      publishGroup(p, row);
+      clearRequest(item, "releaseLog", "UI");
+      scheduleTimeout();
       notifyCore();
       await enqueue(() => persist());
     },
@@ -470,6 +523,8 @@ export function createRuntime({
     }),
     async stop() {
       disconnect?.();
+      clearTimeout(timer);
+      clearTimeout(saveTimer);
       await enqueue(() => persist());
       versions.clear();
     },

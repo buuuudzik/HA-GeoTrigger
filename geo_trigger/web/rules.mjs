@@ -69,7 +69,9 @@ export function validate(c) {
     typeof c.widgetsAdminOnly !== "boolean"
   )
     throw Error("GeoTrigger JSON");
-  c = normalize(c);
+  c = { requestTimeoutMinutes: 15, ...normalize(c) };
+  if (!Number.isSafeInteger(c.requestTimeoutMinutes) || c.requestTimeoutMinutes < 1)
+    throw Error("requestTimeoutMinutes ≥ 1");
   const ids = new Set(),
     devices = new Set();
   const check = (ok, key) => {
@@ -151,6 +153,7 @@ export function sample(d, p, states) {
             ? "horizon"
             : "outside",
     gear: states.get(d.gear)?.state?.toLowerCase(),
+    empty: Boolean(d.presence) && states.get(d.presence)?.state === "off",
     present: !d.presence || states.get(d.presence)?.state === "on",
     target: target && distance(target, p.center),
   };
@@ -159,7 +162,7 @@ export function decide(d, p, prev, now, source) {
   if (!prev?.pos || !now.pos) return { reason: "unknown" };
   let action, reason;
   if (source === d.position) {
-    if (prev.meters > p.near && now.meters <= p.near) {
+    if (prev.meters > p.near && now.zone === "near") {
       if (p.navigate && (now.target === null || now.target > p.tolerance))
         return { reason: "destination" };
       action = "open";
@@ -187,7 +190,8 @@ export function decide(d, p, prev, now, source) {
       reason = "P";
     }
   }
-  if (action && !now.present) return { reason: "presence" };
+  if (action && (!now.present || (source === d.gear && !d.presence)))
+    return { reason: "presence" };
   return { action, reason: reason || "sample" };
 }
 
