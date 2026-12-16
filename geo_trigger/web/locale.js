@@ -1,0 +1,78 @@
+export const languages = [
+  "en-US",
+  "pl-PL",
+  "de-DE",
+  "es-ES",
+  "fr-FR",
+  "it-IT",
+  "pt-PT",
+];
+export const resolveLanguage = (s) =>
+  languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
+const words = {
+  devices:
+    "Devices|Urządzenia|Geräte|Dispositivos|Appareils|Dispositivi|Dispositivos",
+  logs: "Journey log|Dziennik tras|Fahrtenbuch|Trayectos|Trajets|Percorsi|Percursos",
+  settings:
+    "Settings|Ustawienia|Einstellungen|Ajustes|Réglages|Impostazioni|Definições",
+  car: "Car|Samochód|Auto|Coche|Voiture|Auto|Carro",
+  tracker:
+    "GPS tracker|Geolokalizator|GPS-Tracker|Localizador GPS|Balise GPS|Localizzatore GPS|Localizador GPS",
+  position: "Position|Pozycja|Position|Posición|Position|Posizione|Posição",
+  destination:
+    "Navigation destination|Cel nawigacji|Navigationsziel|Destino|Destination|Destinazione|Destino",
+  presence:
+    "Occupant present|Obecność w aucie|Person im Auto|Ocupante presente|Présence à bord|Persona a bordo|Ocupante presente",
+  gear: "Gear|Bieg|Gang|Marcha|Rapport|Marcia|Mudança",
+  name: "Name|Nazwa|Name|Nombre|Nom|Nome|Nome",
+  place: "Place|Miejsce|Ort|Lugar|Lieu|Luogo|Local",
+  inside: "Inside|W środku|Innen|Dentro|Intérieur|Dentro|Dentro",
+  near: "Near|W pobliżu|In der Nähe|Cerca|Proche|Vicino|Perto",
+  outside: "Outside|Poza strefą|Außerhalb|Fuera|Extérieur|Fuori|Fora",
+  drive:
+    "Inside · D opens, P closes|W środku · D otwiera, P zamyka|Innen · D öffnet, P schließt|Dentro · D abre, P cierra|Intérieur · D ouvre, P ferme|Dentro · D apre, P chiude|Dentro · D abre, P fecha",
+  navigate:
+    "Require destination on arrival|Wymagaj celu przy przyjeździe|Ziel bei Ankunft erforderlich|Exigir destino al llegar|Exiger la destination à l’arrivée|Richiedi meta all’arrivo|Exigir destino à chegada",
+  tolerance:
+    "Tolerance|Tolerancja|Toleranz|Tolerancia|Tolérance|Tolleranza|Tolerância",
+  save: "Save|Zapisz|Speichern|Guardar|Enregistrer|Salva|Guardar",
+  edit: "Edit|Edytuj|Bearbeiten|Editar|Modifier|Modifica|Editar",
+  remove: "Delete|Usuń|Löschen|Eliminar|Supprimer|Elimina|Eliminar",
+  empty:
+    "No data|Brak danych|Keine Daten|Sin datos|Aucune donnée|Nessun dato|Sem dados",
+  online: "Connected|Połączono|Verbunden|Conectado|Connecté|Connesso|Ligado",
+  disconnected:
+    "Disconnected|Rozłączono|Getrennt|Desconectado|Déconnecté|Disconnesso|Desligado",
+  unknown:
+    "No GPS baseline|Brak pozycji odniesienia|GPS-Referenz fehlt|Sin referencia GPS|Sans référence GPS|Senza riferimento GPS|Sem referência GPS",
+  arrival: "Arrival|Przyjazd|Ankunft|Llegada|Arrivée|Arrivo|Chegada",
+  departure: "Departure|Wyjazd|Abfahrt|Salida|Départ|Partenza|Partida",
+  sample: "Update|Odczyt|Messung|Lectura|Relevé|Lettura|Leitura",
+  sent: "Sent|Wysłano|Gesendet|Enviado|Envoyé|Inviato|Enviado",
+  duplicate:
+    "Duplicate|Powtórzenie|Duplikat|Duplicado|Doublon|Duplicato|Duplicado",
+  pending:
+    "Pending|Oczekiwanie|Ausstehend|Pendiente|En attente|In attesa|Pendente",
+  error: "Error|Błąd|Fehler|Error|Erreur|Errore|Erro",
+  saved: "Saved|Zapisano|Gespeichert|Guardado|Enregistré|Salvato|Guardado",
+  requests: "Requests|Żądania|Anfragen|Solicitudes|Demandes|Richieste|Pedidos",
+  language: "Language|Język|Sprache|Idioma|Langue|Lingua|Idioma",
+  backup: "Backup|Kopia zapasowa|Sicherung|Copia|Sauvegarde|Backup|Cópia",
+  restore:
+    "Restore from JSON|Przywróć z JSON|JSON wiederherstellen|Restaurar JSON|Restaurer JSON|Ripristina JSON|Restaurar JSON",
+  admin:
+    "Admin-only widgets|Widżety tylko dla administratorów|Widgets nur für Admins|Widgets solo para administradores|Widgets réservés aux admins|Widget solo per amministratori|Widgets só para administradores",
+  install:
+    "Install widgets|Zainstaluj widżety|Widgets installieren|Instalar widgets|Installer les widgets|Installa widget|Instalar widgets",
+  widgetRestart:
+    "Restart Core|Uruchom ponownie Core|Core neu starten|Reiniciar Core|Redémarrer Core|Riavvia Core|Reiniciar Core",
+  widgetError:
+    "Unavailable|Niedostępne|Nicht verfügbar|No disponible|Indisponible|Non disponibile|Indisponível",
+  accessDenied:
+    "Access denied|Brak dostępu|Zugriff verweigert|Acceso denegado|Accès refusé|Accesso negato|Acesso negado",
+  hint: "Click the map to set the centre|Kliknij mapę, aby ustawić środek|Mitte per Klick setzen|Pulsa para fijar el centro|Cliquez pour définir le centre|Clicca per impostare il centro|Clique para definir o centro",
+  loading: "…",
+};
+export const t = (lang, key) =>
+  words[key]?.split("|")[languages.indexOf(resolveLanguage(lang))] || key;
+export const format = t;

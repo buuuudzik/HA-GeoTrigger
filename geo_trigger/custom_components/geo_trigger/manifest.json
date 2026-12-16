@@ -1,0 +1,9 @@
+{
+  "domain": "geo_trigger",
+  "name": "GeoTrigger dashboard",
+  "version": "0.1.0",
+  "documentation": "https://github.com/buuuudzik/HA-GeoTrigger",
+  "dependencies": ["websocket_api"],
+  "iot_class": "local_polling",
+  "codeowners": []
+}
