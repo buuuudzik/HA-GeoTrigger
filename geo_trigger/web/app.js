@@ -76,6 +76,7 @@ function render() {
     `<b>◉ GeoTrigger</b><nav>${["devices", "places", "logs", "settings"].map((k, i) => button(k, ["⌖ ", "◎ ", "≋ ", "⚙ "][i] + tr(k), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
   $("nav").onclick = (e) => {
     if (e.target.id) {
+      if (e.target.id === "logs" && page !== "logs") filters.lastHour = true;
       page = e.target.id;
       render();
     }
@@ -237,8 +238,7 @@ function placesView() {
       Object.assign(filters, {
         place: id,
         list: false,
-        from: "",
-        to: "",
+        lastHour: true,
         local: false,
       });
       only = false;
@@ -444,9 +444,26 @@ function editor(d, index) {
     save(c);
   };
 }
-const filters = { place: "", from: "", to: "", local: true, list: false };
+const filters = {
+  place: "",
+  from: "",
+  to: "",
+  local: true,
+  list: false,
+  lastHour: true,
+};
+function localMinute(time) {
+  const offset = new Date(time).getTimezoneOffset();
+  return new Date(time - offset * 60000).toISOString().slice(0, 16);
+}
 let activeMap;
 function historyView() {
+  const now = Date.now();
+  const hourAgo = now - 3600000;
+  if (filters.lastHour) {
+    filters.from = localMinute(hourAgo);
+    filters.to = localMinute(now);
+  }
   activeMap?.remove();
   activeMap = null;
   const names = new Map();
@@ -474,6 +491,7 @@ function historyView() {
     const el = $("#" + k);
     el.value = filters[k];
     el.onchange = () => {
+      if (k !== "place") filters.lastHour = false;
       filters[k] = el.value;
       draw();
     };
@@ -497,6 +515,7 @@ function historyView() {
     historyView();
   };
   $("#reset").onclick = () => {
+    filters.lastHour = false;
     filters.from = filters.to = "";
     filters.local = only = false;
     historyView();
@@ -505,8 +524,16 @@ function historyView() {
   function draw() {
     activeMap?.remove();
     activeMap = null;
-    const start = filters.from ? new Date(filters.from).getTime() : -Infinity;
-    const end = filters.to ? new Date(filters.to).getTime() + 59999 : Infinity;
+    const start = filters.lastHour
+      ? hourAgo
+      : filters.from
+        ? new Date(filters.from).getTime()
+        : -Infinity;
+    const end = filters.lastHour
+      ? now
+      : filters.to
+        ? new Date(filters.to).getTime() + 59999
+        : Infinity;
     const current = data.config.devices.flatMap((d) =>
       linked(data.config, d).filter((p) => prefix(d, p) === filters.place),
     )[0];
