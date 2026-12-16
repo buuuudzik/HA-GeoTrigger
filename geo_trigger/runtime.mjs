@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { writeFile, rename } from "node:fs/promises";
 import {
+  slug,
+  linked,
   trend,
   sample,
   decide,
@@ -16,7 +18,14 @@ export function createRuntime({
   core = process.env.GEO_TRIGGER_HA_URL || "http://supervisor/core",
   request = fetch,
 }) {
-  let config = { devices: [], language: "auto", widgetsAdminOnly: false },
+  const holds = new Map(),
+    versions = new Map();
+  let config = {
+      places: [],
+      devices: [],
+      language: "auto",
+      widgetsAdminOnly: false,
+    },
     logs = [],
     states = new Map(),
     connected = false,
@@ -27,22 +36,26 @@ export function createRuntime({
     const data = JSON.parse(readFileSync(file, "utf8"));
     config = validate(data.config);
     logs = data.logs;
+    for (const [id, reason] of data.holds || []) holds.set(id, reason);
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
   const trends = new Map(),
     proximity = new Map(),
-    trails = new Map(),
-    last = new Map();
+    trails = new Map();
   function enqueue(task) {
     const done = queue.then(task);
     queue = done.catch((e) => console.error(e.message));
     return done;
   }
   async function persist(c = config) {
-    await writeFile(file + ".tmp", JSON.stringify({ config: c, logs }), {
-      mode: 0o600,
-    });
+    await writeFile(
+      file + ".tmp",
+      JSON.stringify({ config: c, logs, holds: [...holds] }),
+      {
+        mode: 0o600,
+      },
+    );
     await rename(file + ".tmp", file);
   }
   function log(row) {
@@ -68,13 +81,13 @@ export function createRuntime({
   }
   const places = () =>
     config.devices.flatMap((d) =>
-      d.places.map((p) => ({ d, p, id: prefix(d, p) })),
+      linked(config, d).map((p) => ({ d, p, id: prefix(d, p) })),
     );
   const outputs = () =>
     places().flatMap(({ id }) =>
       ["open", "close"].map((a) => "sensor." + id + "_" + a + "_request"),
     );
-  async function publish(id, state) {
+  async function publish(id, state, extra = {}) {
     const existing = states.get(id);
     if (existing && existing.attributes?.geo_trigger !== true)
       throw Error("ID collision: " + id);
@@ -88,7 +101,11 @@ export function createRuntime({
       body: state
         ? JSON.stringify({
             state,
-            attributes: { geo_trigger: true, icon: "mdi:map-marker-radius" },
+            attributes: {
+              ...extra,
+              geo_trigger: true,
+              icon: "mdi:map-marker-radius",
+            },
           })
         : undefined,
     });
@@ -109,42 +126,146 @@ export function createRuntime({
       });
     }
   }
+  const commandId = (p) => "sensor.place_" + slug(p.name) + "_command";
+  const pair = (base) =>
+    ["open", "close"].map((a) => base + "_" + a + "_request");
+  const members = (p) =>
+    places().filter((x) => commandId(x.p) === commandId(p));
+  function group(p) {
+    const active = members(p).filter((x) => holds.has(x.id));
+    const holders = active
+      .filter((x) => holds.get(x.id).action === "open")
+      .map((x) => x.d.name);
+    return {
+      groupSensor: commandId(p),
+      holders,
+      command: holders.length ? "open" : active.length ? "close" : "idle",
+    };
+  }
+  const published = new Map();
+  function publishGroup(p, row, attempt = 0) {
+    const { groupSensor, command } = group(p);
+    const token = {};
+    versions.set(groupSensor, token);
+    const values = new Map();
+    const add = (base, action) =>
+      pair(base).forEach((sensor, i) =>
+        values.set(sensor, String(action === (i ? "close" : "open"))),
+      );
+    add("sensor.place_" + slug(p.name), command);
+    for (const { id } of members(p)) add("sensor." + id, holds.get(id)?.action);
+    const stale = () => !connected || token !== versions.get(groupSensor);
+    enqueue(async () => {
+      // Lower all conflicting outputs before raising the next one.
+      for (const value of ["false", "true"]) {
+        for (const [sensor, state] of values) {
+          if (stale()) return;
+          if (state !== value || published.get(sensor) === state) continue;
+          await publish(sensor, state);
+          published.set(sensor, state);
+        }
+      }
+      if (!stale() && published.get(groupSensor) !== command) {
+        await publish(groupSensor, command);
+        published.set(groupSensor, command);
+      }
+    }).catch((e) => {
+      if (!stale() && attempt < 2 && !e.message.startsWith("ID collision")) {
+        setTimeout(() => {
+          if (!stale()) publishGroup(p, row, attempt + 1);
+        }, 1000).unref();
+      } else if (row) {
+        row.status = "error";
+        row.detail = e.message;
+      }
+      log({ id: row?.id, name: row?.name, reason: "error", detail: e.message });
+    });
+  }
+  function expired(held, now) {
+    if (!now.present) return true;
+    if (!now.pos) return held.action === "close";
+    if (held.reason === "arrival" && held.gpsOnly && now.zone === "inside")
+      return true;
+    if (held.reason === "D")
+      return now.zone !== "inside" || ["p", "park"].includes(now.gear);
+    if (held.reason === "P")
+      return now.zone !== "inside" || !["p", "park"].includes(now.gear);
+    if (held.reason === "departure") return now.zone !== "near";
+    return ["outside", "horizon"].includes(now.zone);
+  }
+  function arbitrate(p, d, row) {
+    const { id, action, reason } = row;
+    const held = holds.get(id);
+    if (!action && (!held || !expired(held, row))) return;
+    holds.delete(id);
+    if (action) {
+      row.sensor = "sensor." + id + "_" + action + "_request";
+      row.status = "active";
+      if (action === "open") {
+        for (const other of members(p)) {
+          if (holds.get(other.id)?.action !== "close") continue;
+          holds.delete(other.id);
+          log({
+            id: other.id,
+            name: other.d.name + " · " + p.name,
+            reason: "releaseLog",
+            cleared: "close",
+            sensor: "sensor." + other.id + "_close_request",
+            source: row.name,
+            command: "open",
+            holders: [d.name],
+            place: other.p,
+            ...sample(other.d, other.p, states),
+          });
+        }
+      }
+      if (action === "close" && group(p).holders.length) row.status = "blocked";
+      else if (expired({ reason }, row)) row.status = "releaseLog";
+      else holds.set(id, { action, reason, gpsOnly: !p.drive && !d.presence });
+    } else {
+      row.reason = "releaseLog";
+      row.cleared = held.action;
+      row.sensor = "sensor." + id + "_" + held.action + "_request";
+    }
+    Object.assign(row, group(p));
+    publishGroup(p, row);
+  }
   function sync() {
+    versions.clear();
+    published.clear();
     trends.clear();
     proximity.clear();
     trails.clear();
+    for (const id of holds.keys())
+      if (!places().some((x) => x.id === id)) holds.delete(id);
     if (!connected) return;
     const wanted = new Set(outputs());
-    for (const { id } of places())
-      for (const suffix of ["zone", "trend"])
-        wanted.add("sensor." + id + "_proximity_" + suffix);
-    for (const id of new Set([
-      ...wanted,
-      ...[...states.values()]
-        .filter(
-          (s) =>
-            s.attributes?.geo_trigger === true &&
-            /^sensor\.(car|tracker)_.+_place_.+_((open|close)_request|proximity_(zone|trend))$/.test(
-              s.entity_id,
-            ),
-        )
-        .map((s) => s.entity_id),
-    ])) {
-      if (
-        wanted.has(id) &&
-        (/_proximity_(zone|trend)$/.test(id) ||
-          states.get(id)?.attributes?.geo_trigger === true)
-      )
-        continue;
-      enqueue(() => publish(id, wanted.has(id) ? "idle" : null)).catch((e) =>
-        log({ reason: "error", detail: e.message }),
-      );
-    }
     for (const { d, p, id } of places()) {
       const now = sample(d, p, states);
-      const { pos } = now;
+      if (holds.has(id) && (!now.pos || expired(holds.get(id), now)))
+        holds.delete(id);
+      for (const suffix of ["zone", "trend"])
+        wanted.add("sensor." + id + "_proximity_" + suffix);
       updateProximity(id, now, "unknown");
-      if (pos) trails.set(id, [[...pos, Date.now()]]);
+      if (now.pos) trails.set(id, [[...now.pos, Date.now()]]);
+    }
+    for (const p of config.places) {
+      wanted.add(commandId(p));
+      for (const name of pair("sensor.place_" + slug(p.name))) wanted.add(name);
+      publishGroup(p);
+    }
+    for (const s of states.values()) {
+      const id = s.entity_id;
+      if (
+        s.attributes?.geo_trigger === true &&
+        !wanted.has(id) &&
+        /^sensor\.((car|tracker)_.+_place_|place_).+_(command|(open|close)_request|proximity_(zone|trend))$/.test(
+          id,
+        )
+      )
+        enqueue(() => publish(id, null)).catch((e) =>
+          log({ reason: "error", detail: e.message }),
+        );
     }
   }
   function event({ data: { entity_id: key, new_state: s } }) {
@@ -190,31 +311,7 @@ export function createRuntime({
         ...result,
         ...(result.reason !== "sample" ? { trail } : {}),
       });
-      if (!result.action) continue;
-      const sensor = "sensor." + id + "_" + result.action + "_request";
-      row.sensor = sensor;
-      if (time - (last.get(sensor) || 0) < 30000) {
-        row.status = "duplicate";
-        continue;
-      }
-      last.set(sensor, time);
-      row.status = "pending";
-      enqueue(async () => {
-        if (
-          !connected ||
-          !outputs().includes(sensor) ||
-          Date.now() - time > 10000
-        )
-          throw Error("Expired");
-        await publish(sensor, new Date(time).toISOString());
-        row.status = "sent";
-      })
-        .catch((e) => {
-          last.delete(sensor);
-          row.status = "error";
-          row.detail = e.message;
-        })
-        .finally(() => enqueue(() => persist()));
+      arbitrate(p, d, row);
     }
     if (s) states.set(key, s);
     else states.delete(key);
@@ -242,7 +339,7 @@ export function createRuntime({
       }
     },
     configure(c) {
-      validate(c);
+      c = validate(c);
       return enqueue(async () => {
         await persist(c);
         config = c;
@@ -250,7 +347,29 @@ export function createRuntime({
         sync();
       });
     },
+    async release({ id }) {
+      const item = places().find((x) => x.id === id);
+      if (!item || !holds.has(id)) throw Error("No active request");
+      const cleared = holds.get(id).action;
+      holds.delete(id);
+      const { d, p } = item;
+
+      const row = log({
+        id,
+        name: d.name + " · " + p.name,
+        reason: "releaseLog",
+        source: "UI",
+        cleared,
+        sensor: "sensor." + id + "_" + cleared + "_request",
+        place: p,
+        ...sample(d, p, states),
+        ...group(p),
+      });
+      publishGroup(p, row);
+      await enqueue(() => persist());
+    },
     panel: () => ({
+      groups: config.places.map(group),
       config,
       logs,
       home,
@@ -258,6 +377,7 @@ export function createRuntime({
       entities: [...states.keys()].sort(),
       live: places().map(({ d, p, id }) => ({
         id,
+        holding: holds.get(id)?.action,
         trend: trends.get(id),
         ...sample(d, p, states),
       })),
@@ -276,6 +396,7 @@ export function createRuntime({
     async stop() {
       disconnect?.();
       await enqueue(() => persist());
+      versions.clear();
     },
   };
 }

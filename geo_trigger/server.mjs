@@ -163,6 +163,10 @@ export function createApp(
         await runtime.configure(await body(request));
         return json(response, 200, runtime.panel());
       }
+      if (request.method === "POST" && path === "api/release") {
+        await runtime.release(await body(request));
+        return json(response, 200, runtime.panel());
+      }
       if (request.method === "POST" && path === "api/widgets" && !local) {
         await installWidgets(home);
         return json(response, 200, {

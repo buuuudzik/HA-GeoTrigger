@@ -73,7 +73,7 @@ test("D and P only inside, navigation independent", () => {
   assert.equal(shift("unknown", "d"), undefined);
   assert.equal(shift("p", "p"), undefined);
 });
-test("tracker publishes four sensors, skips duplicate, stores trip and restarts without requests", async () => {
+test("tracker updates sustained requests and stores trip", async () => {
   const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
   let sink;
   const calls = [],
@@ -87,7 +87,8 @@ test("tracker publishes four sensors, skips duplicate, stores trip and restarts 
     },
     request: async (url, o) => {
       all.push([url, JSON.parse(o.body).state]);
-      if (url.endsWith("_request")) calls.push([url, JSON.parse(o.body).state]);
+      if (url.includes("sensor.tracker_") && url.endsWith("_request"))
+        calls.push([url, JSON.parse(o.body).state]);
       return { ok: true };
     },
   };
@@ -104,14 +105,20 @@ test("tracker publishes four sensors, skips duplicate, stores trip and restarts 
     ],
   });
   sink.snapshot([{ entity_id: d.position, ...gps(52.01) }], null, {});
-  for (const lat of [52.001, 52, 52.001, 52.01, 52.001])
+  await tick();
+  for (const lat of [52.001, 52, 52.001, 52.01, 52.001]) {
     sink.event({ data: { entity_id: d.position, new_state: gps(lat) } });
+    await tick();
+  }
   await runtime.stop();
   assert.deepEqual(
     calls.slice(0, 2).map((a) => a[1]),
-    ["idle", "idle"],
+    ["false", "false"],
   );
-  assert.equal(calls.length, 4);
+  assert.deepEqual(
+    calls.map((x) => x[1]),
+    ["false", "false", "true", "false", "true", "false", "true"],
+  );
   assert.deepEqual(
     all.filter(([u]) => u.endsWith("_proximity_zone")).map((a) => a[1]),
     ["outside", "near", "inside", "near", "outside", "near"],
@@ -121,16 +128,16 @@ test("tracker publishes four sensors, skips duplicate, stores trip and restarts 
     ["unknown", "approaching", "departing", "approaching"],
   );
   assert.match(calls[2][0], /sensor.tracker_gps_place_dom_open_request$/);
-  assert.match(calls[3][0], /close_request$/);
+  assert.match(calls[4][0], /close_request$/);
   const saved = createRuntime(options).panel().logs;
-  assert.equal(saved[0].status, "duplicate");
+  assert.equal(saved[0].status, "active");
   assert.equal(saved.find((x) => x.action === "close").trail.length, 4);
-  assert.equal(saved.filter((x) => x.status === "sent").length, 2);
+  assert.equal(saved.filter((x) => x.status === "active").length, 3);
 });
 test("legacy config, horizon, direction and GPS gaps", () => {
-  const cfg = structuredClone(c);
-  const place = cfg.devices[0].places[0];
-  delete place.horizon;
+  const cfg = validate(structuredClone(c));
+  const place = cfg.places[0];
+
   validate(cfg);
   assert.equal(place.horizon, 1000);
   const fix = (lat) =>
@@ -192,8 +199,11 @@ test("distant samples do not evict local commands, GPS loss resets sensors", asy
   send(null);
   await runtime.stop();
   const { logs } = runtime.panel();
-  assert.equal(logs.filter((r) => r.zone === "outside").length, 500);
-  assert.equal(logs.find((r) => r.action === "open").status, "sent");
+  assert.equal(
+    logs.filter((r) => r.zone === "outside" && r.reason === "sample").length,
+    500,
+  );
+  assert.equal(logs.find((r) => r.action === "open").status, "active");
   assert.equal(
     changes.get("sensor.car_lodz_1_place_dom_proximity_zone"),
     "unavailable",
@@ -201,5 +211,150 @@ test("distant samples do not evict local commands, GPS loss resets sensors", asy
   assert.equal(
     changes.get("sensor.car_lodz_1_place_dom_proximity_trend"),
     "unknown",
+  );
+});
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+test("shared place holds open until the last departing car clears inside", async () => {
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  let sink;
+  const changes = new Map(),
+    history = [];
+  const options = {
+    file,
+    ha: {
+      connect(x) {
+        sink = x;
+      },
+    },
+    request: async (url, o) => {
+      const name = url.split("/").pop(),
+        v = JSON.parse(o.body).state;
+      changes.set(name, v);
+      history.push([name, v]);
+      return { ok: true };
+    },
+  };
+  const cars = ["A", "B"].map((name) => ({
+    ...d,
+    name,
+    position: "device_tracker." + name.toLowerCase(),
+    gear: "sensor." + name.toLowerCase(),
+    presence: "binary_sensor." + name.toLowerCase(),
+  }));
+  const r = createRuntime(options);
+  await r.configure({ ...c, devices: cars });
+  assert.equal(r.panel().config.places.length, 1);
+  const states = cars.flatMap((x) => [
+    { entity_id: x.position, ...gps(52) },
+    { entity_id: x.gear, state: "p" },
+    { entity_id: x.presence, state: "on" },
+  ]);
+  sink.snapshot(states, null, {});
+  const send = async (entity_id, new_state) => {
+    sink.event({ data: { entity_id, new_state } });
+    await tick();
+  };
+  await tick();
+  await send(cars[0].gear, { state: "d" });
+  await send(cars[1].gear, { state: "d" });
+  await send(cars[0].position, gps(52.001));
+  assert.equal(changes.get("sensor.place_dom_command"), "open");
+  assert.equal(changes.get("sensor.car_a_place_dom_open_request"), "false");
+  assert.equal(changes.get("sensor.car_b_place_dom_open_request"), "true");
+  assert.equal(changes.get("sensor.place_dom_open_request"), "true");
+  assert(
+    !history.some(([k, v]) => k.endsWith("_close_request") && v === "true"),
+  );
+  assert.deepEqual(r.panel().logs[0].holders, ["B"]);
+  assert.equal(r.panel().logs[0].status, "blocked");
+  await send(cars[1].position, gps(52.001));
+  assert.equal(changes.get("sensor.place_dom_close_request"), "true");
+  assert.equal(changes.get("sensor.place_dom_open_request"), "false");
+  await send(cars[1].position, gps(52.005));
+  assert.equal(changes.get("sensor.place_dom_close_request"), "false");
+  await send(cars[1].position, gps(52));
+  await send(cars[1].gear, { state: "p" });
+  assert.equal(changes.get("sensor.place_dom_close_request"), "true");
+  await send(cars[1].presence, { state: "off" });
+  assert.equal(changes.get("sensor.place_dom_command"), "idle");
+  await r.stop();
+});
+test("migration shares geometry but preserves per-device navigation and distinct places", () => {
+  const config = validate({
+    ...c,
+    devices: [
+      d,
+      { ...d, name: "B", places: [{ ...p, navigate: false }] },
+      { ...d, name: "C", places: [{ ...p, inside: 20 }] },
+    ],
+  });
+  assert.equal(config.places.length, 2);
+  assert.equal(
+    config.devices[0].places[0].place,
+    config.devices[1].places[0].place,
+  );
+  assert.equal(config.devices[1].places[0].navigate, false);
+  assert.notEqual(
+    config.devices[2].places[0].place,
+    config.devices[1].places[0].place,
+  );
+  assert.throws(() => validate({ ...config, places: [] }));
+});
+test("opening cancels a held close, manual release never replays it", async () => {
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  let sink;
+  const history = [];
+  const runtime = createRuntime({
+    file,
+    ha: {
+      connect(x) {
+        sink = x;
+      },
+    },
+    request: async (url, o) => {
+      history.push([url.split("/").pop(), JSON.parse(o.body).state]);
+      return { ok: true };
+    },
+  });
+  const second = { ...d, name: "Second", gear: "sensor.second" };
+  await runtime.configure({ ...c, devices: [d, second] });
+  sink.snapshot(
+    [
+      { entity_id: d.gear, state: "d" },
+      { entity_id: second.gear, state: "p" },
+      { entity_id: d.position, ...gps(52) },
+      { entity_id: d.presence, state: "on" },
+    ],
+    null,
+    {},
+  );
+  await tick();
+  const shift = (entity_id, state) =>
+    sink.event({ data: { entity_id, new_state: { state } } });
+  shift(d.gear, "p");
+  await tick();
+  assert.equal(runtime.panel().groups[0].command, "close");
+  shift(second.gear, "d");
+  await tick();
+  const current = Object.fromEntries(history);
+  assert.equal(current["sensor.place_dom_close_request"], "false");
+  assert.equal(current["sensor.place_dom_open_request"], "true");
+  assert.equal(current["sensor.car_lodz_1_place_dom_close_request"], "false");
+  await runtime.release({ id: "car_second_place_dom" });
+  assert.equal(runtime.panel().groups[0].command, "idle");
+  assert.equal(
+    Object.fromEntries(history)["sensor.place_dom_open_request"],
+    "false",
+  );
+  const offset = history.length;
+  shift(d.gear, "d");
+  shift(d.gear, "p");
+  shift(second.gear, "p");
+  shift(second.gear, "d");
+  await runtime.stop();
+  assert(
+    !history
+      .slice(offset)
+      .some(([k, v]) => k.endsWith("_close_request") && v === "true"),
   );
 });

@@ -1,39 +1,37 @@
-# GeoTrigger 0.2.1
+# GeoTrigger 0.3.0
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
 
-Add the repository above, install and start GeoTrigger, then open its administrator panel. The empty view shows a demo. Choose **Car** or **GPS tracker**, select a position entity with numeric `latitude` and `longitude` attributes and name at least one place. Click the map and set two radii in metres. Save. The car can also use a destination with the same attributes, an occupancy sensor (only `on` allows requests when configured) and a gear sensor.
+Add the repository, install GeoTrigger and open **Places**. Name a place, click the map and set the three radii in metres. In **Devices**, add a car or GPS tracker, select a position entity with numeric `latitude` and `longitude` attributes and check one or more places. Cars can use a destination with the same attributes, an occupancy sensor and a gear sensor. Enable D/P and destination checks separately for each link.
 
-| Movement or change | Request |
+## Shared requests in 0.3.0
+
+**Update existing automations before switching over.** REST sensors now hold the strings `"true"` and `"false"` instead of timestamps. Use the shared pair for a gate. Per-device sensors such as `sensor.car_tesla_place_dom_open_request` still identify each device. The combined `sensor.place_dom_command` reports `open`, `close` or `idle`. Choose one source of control to avoid duplicate actions.
+
+| Event | Lifetime |
 |---|---|
-| Outside or horizon → near or directly inside | Open, optionally requiring a destination within tolerance at that instant |
-| Inside → near, horizon or outside | Close |
-| Car inside, gear changes to D or P with gear mode enabled | D opens, P closes independently of destination |
-| First fix, reconnect, unavailable GPS, destination or occupancy change alone | None |
+| Enter near from farther away | Open until departure, parking, loss of configured occupancy or leaving near outwards. GPS-only arrival clears on reaching inside. A direct jump inside opens on that fix. |
+| D inside, gear mode enabled | Open until leaving inside, P or loss of occupancy |
+| P inside, gear mode enabled | Close while parked inside with occupancy confirmed if configured |
+| Exit inside into near | Close until leaving the near ring or losing occupancy. A jump past near clears the request. |
 
-A repeated request of the same kind for the same place and device is suppressed for 30 seconds. GPS jumps may cross both circles. The app does not check gate state or control hardware. Keep physical safety interlocks and permission checks in the receiving system.
+Open has priority. When A leaves while B still requests open, A’s close is suppressed. B can request close when it leaves. Blocked requests never replay automatically. **Release** cancels a hold without sending an opposite request. GPS loss alone during a trip keeps active open holds and clears close holds. On reconnection stored requests are checked against the current position. Only configure occupancy if its `on` state reliably indicates a person in the car. Arrival destination checks use the configured tolerance at entry. The app does not check gate state or control hardware. Keep physical interlocks in the receiving system.
+
+Legacy places with matching name, centre and radii merge automatically. Conflicting geometries receive numbered names. Review IDs after migration or renaming. These REST states have no registry entry.
 
 ## Home Assistant
-
-The app creates REST state entities on connection and configuration changes. They have no registry entry. Initial state is `idle`, then the UTC timestamp of the last request. Renaming changes IDs. Select the corresponding sensor below in a state trigger. Ignore initial creation and resets. This example writes to the logbook.
 
 ```yaml
 alias: GeoTrigger demo
 triggers:
   - trigger: state
     entity_id:
-      - sensor.car_lodz_1_place_dom_open_request
-      - sensor.car_lodz_1_place_dom_close_request
-      - sensor.tracker_gps_place_dom_open_request
-      - sensor.tracker_gps_place_dom_close_request
-conditions:
-  - condition: template
-    value_template: >-
-      {{ trigger.from_state is not none and trigger.to_state is not none
-         and trigger.to_state.state != trigger.from_state.state
-         and as_timestamp(trigger.to_state.state, none) is not none }}
+      - sensor.place_dom_open_request
+      - sensor.place_dom_close_request
+    from: "false"
+    to: "true"
 actions:
   - action: logbook.log
     data:
@@ -60,9 +58,15 @@ zone: Dom
 
 ## Polski
 
-Dodaj repozytorium przyciskiem u góry, zainstaluj i uruchom GeoTrigger. W panelu administratora zobaczysz demo. Dodaj samochód albo geolokalizator z encją pozycji (liczbowe atrybuty `latitude` i `longitude`). Nazwij miejsce, kliknij środek na mapie, ustaw promienie w metrach i zapisz. Wejście z zewnątrz do „near” wysyła otwarcie, opuszczenie „inside” zamknięcie. Działa też przy przeskoczeniu obu granic. Pierwszy pomiar i powrót GPS nie wyzwalają żądań.
+Dodaj repozytorium przyciskiem u góry i uruchom GeoTrigger. W zakładce **Miejsca** utwórz Dom, kliknij mapę i ustaw trzy promienie. W **Urządzeniach** dodaj auto lub geolokalizator z encją pozycji (liczbowe atrybuty `latitude` i `longitude`). Zaznacz miejsca. Osobno dla każdego powiązania auta możesz włączyć D/P i wymagać celu w podanej tolerancji przy wjeździe w „near”. Cel wymaga tych samych atrybutów GPS. Podłączony czujnik obecności musi mieć stan `on`.
 
-Dla auta możesz wymagać obecności (`on`) oraz celu w podanej tolerancji w chwili przyjazdu. Cel musi mieć takie same atrybuty GPS. Zmiana na D lub P wewnątrz miejsca otwiera lub zamyka niezależnie od celu. Powtórzenie tego samego żądania jest blokowane przez 30 s. Sensor zmienia stan z `idle` na czas UTC i zachowuje ostatni znacznik. Zmiana nazwy zmienia ID. Przykład YAML powyżej zapisuje żądanie w dzienniku HA. Sprawdzanie stanu bramy i zabezpieczenia pozostają po stronie odbiorcy.
+**Migracja do 0.3.0** wymaga zmiany automatyzacji z czasu UTC na przejście z `"false"` do `"true"` jak w YAML powyżej. Do jednej bramy użyj wspólnych sensorów `sensor.place_dom_open_request` i `sensor.place_dom_close_request`. Możesz też wybrać `sensor.place_dom_command` ze stanami `open`, `close`, `idle`. Sensory indywidualne, np. `sensor.car_tesla_place_dom_open_request`, pokazują żądania danego auta. Dotychczasowe miejsca o tej samej nazwie, środku i promieniach są scalane. Różne geometrie otrzymują numerowane nazwy. Sprawdź wtedy identyfikatory encji.
+
+- D wewnątrz podtrzymuje otwarcie do wyjazdu z „inside”, przełączenia na P lub utraty obecności. P utrzymuje zamknięcie podczas parkowania w „inside” do zmiany biegu lub utraty obecności.
+- Przyjazd do „near” podtrzymuje otwarcie do parkowania, utraty obecności albo wyjazdu. Przy samym GPS żądanie wygasa po dotarciu do „inside”. Bezpośredni skok do „inside” aktywuje otwarcie na pierwszym pomiarze.
+- Wyjazd z „inside” podtrzymuje zamknięcie w pierścieniu „near”. Przeskoczenie całego pierścienia wygasza żądanie.
+- Gdy A wyjeżdża, a B nadal wymaga otwarcia, zamknięcie A pozostaje wyłączone. Wyjazd B może aktywować zamknięcie. Zablokowane żądanie nie jest odtwarzane. **Zwolnij** wygasza żądanie ręcznie. Utrata GPS w trakcie jazdy zachowuje otwarcie i wygasza zamknięcie. Po ponownym połączeniu aplikacja weryfikuje zapisane żądania na podstawie aktualnej pozycji.
+- Stan bramy i zabezpieczenia fizyczne obsługuje system odbiorczy.
 
 Dla każdego miejsca auta i geolokalizatora powstają dodatkowe sensory. Przykładowo `sensor.car_tesla_place_dom_proximity_zone` zwraca `inside`, `near`, `horizon` lub `outside`. Brak GPS oznacza niedostępność. Promień horyzontu musi przekraczać „near”. Domyślnie wynosi 1000 m lub trzykrotność „near” zależnie od tego, która wartość jest większa. Sam wjazd w horyzont nie otwiera bramy. Sensor `sensor.car_tesla_place_dom_proximity_trend` porównuje odległość od miejsca w dwóch kolejnych pomiarach GPS. Spadek o co najmniej 5 m oznacza `approaching`, wzrost o co najmniej 5 m `departing`, mniejsza zmiana `stable`, a brak pary pomiarów `unknown`.
 
@@ -70,20 +74,20 @@ Dziennik tras otwiera mapę z osią czasu i znacznikami komend. Wybierz miejsce 
 
 ## Deutsch
 
-Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen latitude und longitude und einen benannten Ort. Klicke auf die Karte und speichere beide Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und D/P im Innenkreis optional. Der Sensor wechselt von idle zum UTC-Zeitstempel. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
+Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen latitude und longitude und einen benannten Ort. Klicke auf die Karte und speichere drei Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und D/P im Innenkreis optional. Orte separat erstellen und Geräte zuordnen. Öffnen hat Vorrang. Den gemeinsamen Sensor von "false" auf "true" auslösen. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
 
 ## Español
 
-Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, posición con atributos latitude y longitude y un lugar con nombre. Pulsa el mapa y guarda ambos radios en metros. Entrar en «near» solicita abrir y salir de «inside» solicita cerrar. El coche admite presencia (on), tolerancia del destino al llegar y D/P dentro. El sensor pasa de idle a la hora UTC. Consulta el YAML anterior. Trayectos muestra la ruta. En Ajustes encontrarás idioma, copia JSON y tarjetas. Para las tarjetas añade geo_trigger: a la configuración, reinicia Core y registra el módulo JS.
+Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, posición con atributos latitude y longitude y un lugar con nombre. Pulsa el mapa y guarda tres radios en metros. Entrar en «near» solicita abrir y salir de «inside» solicita cerrar. El coche admite presencia (on), tolerancia del destino al llegar y D/P dentro. Crea lugares y vincula dispositivos. Abrir tiene prioridad. Usa el cambio de "false" a "true" del sensor compartido. Consulta el YAML anterior. Trayectos muestra la ruta. En Ajustes encontrarás idioma, copia JSON y tarjetas. Para las tarjetas añade geo_trigger: a la configuración, reinicia Core y registra el módulo JS.
 
 ## Français
 
-Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou balise, une position avec les attributs latitude et longitude et un lieu nommé. Cliquez sur la carte et enregistrez les deux rayons en mètres. Entrer dans « near » demande l’ouverture, sortir de « inside » demande la fermeture. La voiture accepte la présence (on), la tolérance de destination à l’arrivée et D/P à l’intérieur. Le capteur passe de idle à l’heure UTC. Voir le YAML ci-dessus. Trajets affiche le parcours. Réglages propose langue, sauvegarde JSON et cartes. Pour les cartes, ajoutez geo_trigger: à la configuration, redémarrez Core et enregistrez le module JS.
+Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou balise, une position avec les attributs latitude et longitude et un lieu nommé. Cliquez sur la carte et enregistrez les trois rayons en mètres. Entrer dans « near » demande l’ouverture, sortir de « inside » demande la fermeture. La voiture accepte la présence (on), la tolérance de destination à l’arrivée et D/P à l’intérieur. Créez des lieux et associez les appareils. L’ouverture est prioritaire. Utilisez le passage de "false" à "true" du capteur partagé. Voir le YAML ci-dessus. Trajets affiche le parcours. Réglages propose langue, sauvegarde JSON et cartes. Pour les cartes, ajoutez geo_trigger: à la configuration, redémarrez Core et enregistrez le module JS.
 
 ## Italiano
 
-Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi latitude e longitude e un luogo con nome. Clicca sulla mappa e salva entrambi i raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e D/P all’interno. Il sensore passa da idle all’ora UTC. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
+Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi latitude e longitude e un luogo con nome. Clicca sulla mappa e salva i tre raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e D/P all’interno. Crea luoghi e associa i dispositivi. L’apertura ha priorità. Usa il passaggio da "false" a "true" del sensore condiviso. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
 
 ## Português
 
-Adicione o repositório, instale e inicie o GeoTrigger. Escolha carro ou localizador, posição com atributos latitude e longitude e um local com nome. Clique no mapa e guarde os dois raios em metros. Entrar em «near» pede abertura, sair de «inside» pede fecho. No carro pode usar presença (on), tolerância do destino à chegada e D/P no interior. O sensor passa de idle à hora UTC. Veja o YAML acima. Percursos mostra o trajeto. Definições inclui idioma, cópia JSON e cartões. Para os cartões adicione geo_trigger: à configuração, reinicie o Core e registe o módulo JS.
+Adicione o repositório, instale e inicie o GeoTrigger. Escolha carro ou localizador, posição com atributos latitude e longitude e um local com nome. Clique no mapa e guarde os dois raios em metros. Entrar em «near» pede abertura, sair de «inside» pede fecho. No carro pode usar presença (on), tolerância do destino à chegada e D/P no interior. Crie locais e associe dispositivos. A abertura tem prioridade. Use a mudança de "false" para "true" do sensor partilhado. Veja o YAML acima. Percursos mostra o trajeto. Definições inclui idioma, cópia JSON e cartões. Para os cartões adicione geo_trigger: à configuração, reinicie o Core e registe o módulo JS.

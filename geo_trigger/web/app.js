@@ -1,5 +1,5 @@
 import { languages, t, resolveLanguage } from "./locale.js";
-import { prefix, validate } from "./rules.mjs";
+import { slug, linked, prefix, validate } from "./rules.mjs";
 import "./widget.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -73,13 +73,14 @@ function render() {
   );
   document.documentElement.lang = lang;
   $("header").innerHTML =
-    `<b>◉ GeoTrigger</b><nav>${["devices", "logs", "settings"].map((k, i) => button(k, ["⌖ ", "≋ ", "⚙ "][i] + tr(k), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
+    `<b>◉ GeoTrigger</b><nav>${["devices", "places", "logs", "settings"].map((k, i) => button(k, ["⌖ ", "◎ ", "≋ ", "⚙ "][i] + tr(k), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
   $("nav").onclick = (e) => {
     if (e.target.id) {
       page = e.target.id;
       render();
     }
   };
+  if (page === "places") return placesView();
   if (page === "settings") return settings();
   if (page === "logs") return historyView();
   main.innerHTML =
@@ -91,7 +92,10 @@ function render() {
     data.config.devices
       .map(
         (d, i) =>
-          `<article>${title((d.type === "car" ? "🚙 " : "📍 ") + esc(d.name), button("edit" + i, "✎ " + tr("edit")))}<p>${esc(d.position)}</p>${d.places
+          `<article>${title((d.type === "car" ? "🚙 " : "📍 ") + esc(d.name), button("edit" + i, "✎ " + tr("edit")))}<p>${esc(d.position)}</p>${linked(
+            data.config,
+            d,
+          )
             .map((p) => {
               const id = prefix(d, p),
                 s = data.live.find((x) => x.id === id);
@@ -101,8 +105,7 @@ function render() {
       )
       .join("");
   for (const type of ["car", "tracker"])
-    $("#" + type).onclick = () =>
-      editor({ type, name: "", places: [newPlace()] });
+    $("#" + type).onclick = () => editor({ type, name: "", places: [] });
   data.config.devices.forEach(
     (d, i) => ($("#edit" + i).onclick = () => editor(structuredClone(d), i)),
   );
@@ -138,7 +141,10 @@ function tiles(map) {
   }).addTo(map);
 }
 function mapView(el, p, trail = [], change) {
-  const map = L.map(el, { zoomAnimation: false, scrollWheelZoom: false }).setView(p.center, 16);
+  const map = L.map(el, {
+    zoomAnimation: false,
+    scrollWheelZoom: false,
+  }).setView(p.center, 16);
   tiles(map);
   const keys = p.horizon ? ["horizon", "near", "inside"] : ["near", "inside"];
   const rings = keys.map((k, i) =>
@@ -195,11 +201,97 @@ function mapView(el, p, trail = [], change) {
     });
   return { map, update };
 }
+function placesView() {
+  main.innerHTML =
+    title(tr("places"), button("newPlace", "＋ " + tr("place"), "primary")) +
+    data.config.places
+      .map((p, i) => {
+        const g = data.groups[i];
+        const list = data.config.devices.filter((d) =>
+          d.places.some((l) => l.place === slug(p.name)),
+        );
+        return `<article>${title("⌖ " + esc(p.name), button("place" + i, "✎ " + tr("edit")))}
+ <div class="row"><span class="badge">${tr(g.command)}</span>${esc(g.holders.join(", "))}</div>
+ <p>${["inside", "near", "horizon"].map((k) => tr(k) + " " + meters(p[k])).join(" · ")}</p>
+ ${["open_request", "close_request", "command"].map((k) => "<code>sensor.place_" + slug(p.name) + "_" + k + "</code>").join("")}
+ <h3>${tr("devices")}</h3>${
+   list
+     .map((d) => {
+       const id = prefix(d, p),
+         live = data.live.find((s) => s.id === id);
+       return `<div class="row line"><strong class="grow">${esc(d.name)}</strong>${tr(live.zone)} · ${meters(live.meters)} ${live.holding ? '<span class="badge">' + tr(live.holding) + "</span>" + button("release_" + id, tr("released")) : ""}${button("history_" + id, "⌖ " + tr("logs"))}</div>`;
+     })
+     .join("") || tr("empty")
+ }</article>`;
+      })
+      .join("");
+  $("#newPlace").onclick = () =>
+    editor({ type: "place", places: [newPlace()] });
+  data.config.places.forEach(
+    (p, i) =>
+      ($("#place" + i).onclick = () =>
+        editor({ type: "place", places: [structuredClone(p)] }, i)),
+  );
+  for (const { id } of data.live) {
+    $("#history_" + id).onclick = () => {
+      Object.assign(filters, {
+        place: id,
+        list: false,
+        from: "",
+        to: "",
+        local: false,
+      });
+      only = false;
+      page = "logs";
+      render();
+    };
+    const b = $("#release_" + id);
+    if (b)
+      b.onclick = async () => {
+        if (confirm(tr("released") + "?")) {
+          try {
+            data = await api("release", "POST", { id });
+            render();
+          } catch (e) {
+            alert(e.message);
+          }
+        }
+      };
+  }
+}
+function requestText(r) {
+  return esc(
+    [
+      r.sensor,
+      r.cleared || r.status === "blocked" || r.status === "releaseLog"
+        ? "= false"
+        : r.status === "active"
+          ? "= true"
+          : "",
+      r.detail,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
+function outcome(r) {
+  if (!r.command) return "";
+  return (
+    " · " +
+    tr(r.command) +
+    (r.holders?.length
+      ? " · " + tr("holders") + " " + esc(r.holders.join(", "))
+      : "")
+  );
+}
 function editor(d, index) {
+  const isPlace = d.type === "place";
+  const c = structuredClone(data.config);
+
   const car = d.type === "car";
   dialog.innerHTML =
     title(tr(d.type), button("cancel", "×")) +
-    `<form><div class="grid" id="fields"></div><datalist id="entities">${data.entities.map((s) => '<option value="' + esc(s) + '"></option>').join("")}</datalist><div id="places"></div><footer class="row">${button("add", "＋ " + tr("place"))}<span class="grow"></span>${index != null ? button("delete", tr("remove"), "danger") : ""}<button class="primary">✓ ${tr("save")}</button></footer></form>`;
+    `<form><div class="grid" id="fields"></div><datalist id="entities">${data.entities.map((s) => '<option value="' + esc(s) + '"></option>').join("")}</datalist><div id="links"></div><footer class="row">${button("add", "＋ " + tr("place"))}<span class="grow"></span>${index != null ? button("delete", tr("remove"), "danger") : ""}<button class="primary">✓ ${tr("save")}</button></footer></form>`;
   dialog.showModal();
   function field(parent, obj, k, label = tr(k), type = "text", cb = () => {}) {
     const el = document.createElement("label");
@@ -226,93 +318,129 @@ function editor(d, index) {
     parent.append(el);
     return input;
   }
-  for (const k of [
-    "name",
-    "position",
-    ...(car ? ["destination", "presence", "gear"] : []),
-  ])
-    field(
-      $("#fields"),
-      d,
-      k,
-      tr(k) + (["position", "name"].includes(k) ? " *" : ""),
-    );
-  function places() {
-    $("#places").replaceChildren();
-    d.places.forEach((p, i) => {
-      const box = document.createElement("article");
-      box.innerHTML =
-        title(
-          tr("place") + " " + (i + 1),
-          d.places.length > 1 ? button("del" + i, "− " + tr("remove")) : "",
-        ) +
-        `<div class="split"><div><div class="map"></div><small>⌖ ${tr("hint")}</small></div><div class="params"></div></div>`;
-      $("#places").append(box);
-      if (d.places.length > 1)
-        $("#del" + i).onclick = () => {
-          d.places.splice(i, 1);
-          places();
-        };
-      const area = box.querySelector(".params");
-      field(area, p, "name");
-      const view = mapView(box.querySelector(".map"), p, [], () =>
-        coords.forEach((input, j) => (input.value = p.center[j])),
+  if (!isPlace)
+    for (const k of [
+      "name",
+      "position",
+      ...(car ? ["destination", "presence", "gear"] : []),
+    ])
+      field(
+        $("#fields"),
+        d,
+        k,
+        tr(k) + (["position", "name"].includes(k) ? " *" : ""),
       );
-      const live = data.live.find((s) => s.id === prefix(d, p));
+  function places() {
+    $("#links").replaceChildren();
+    if (!isPlace) {
+      $("#links").innerHTML = "<h3>" + tr("places") + "</h3>";
+      for (const location of c.places) {
+        const place = slug(location.name);
+        const link = d.places.find((x) => x.place === place) || {
+          place,
+          drive: false,
+          navigate: false,
+          tolerance: 100,
+        };
+        const box = document.createElement("article");
+        box.innerHTML =
+          '<label><input type="checkbox"> <strong>' +
+          esc(location.name) +
+          '</strong></label><div class="options"></div>';
+        $("#links").append(box);
+        const input = box.querySelector("input"),
+          options = box.querySelector(".options");
+        input.checked = d.places.includes(link);
+        if (car) {
+          for (const k of ["drive", "navigate"])
+            field(options, link, k, tr(k), "checkbox");
+          field(options, link, "tolerance", tr("tolerance") + " (m)", "number");
+        }
+        const toggle = () => {
+          options.hidden = !input.checked;
+          for (const el of options.querySelectorAll("input"))
+            el.disabled = !input.checked;
+        };
+        toggle();
+        input.onchange = () => {
+          d.places = d.places.filter((x) => x.place !== place);
+          if (input.checked) d.places.push(link);
+          toggle();
+        };
+      }
+      if (!c.places.length) $("#links").append(tr("createFirst"));
+      return;
+    }
+    const p = d.places[0];
+    const box = document.createElement("article");
+    box.innerHTML = `<div class="split"><div><div class="map"></div><small>⌖ ${tr("hint")}</small></div><div class="params"></div></div>`;
+    $("#links").append(box);
+    const area = box.querySelector(".params");
+    field(area, p, "name");
+    const view = mapView(box.querySelector(".map"), p, [], () =>
+      coords.forEach((input, j) => (input.value = p.center[j])),
+    );
+    for (const device of c.devices) {
+      const live = data.live.find((s) => s.id === prefix(device, p));
       if (data.connected && live?.pos)
         L.circleMarker(live.pos, {
           radius: 8,
-          color: "#fff",
+          color: "white",
           fillColor: "#cf5020",
           fillOpacity: 1,
         })
           .addTo(view.map)
-          .bindTooltip(tr("position"));
-      const coords = [0, 1].map((j) =>
-        field(area, p.center, j, j ? "Lng" : "Lat", "number", () => {
-          p.center = coords.map((input) => input.valueAsNumber);
-          if (p.center.every(Number.isFinite)) {
-            view.update();
-            view.map.panTo(p.center);
-          }
-        }),
-      );
-      for (const k of ["inside", "near", "horizon"])
-        field(area, p, k, tr(k) + " (m)", "number", () => {
-          if (p[k] > 0) view.update();
-        });
-      if (car) {
-        for (const k of ["drive", "navigate"])
-          field(area, p, k, tr(k), "checkbox", view.update);
-        field(
-          area,
-          p,
-          "tolerance",
-          tr("tolerance") + " (m)",
-          "number",
-          view.update,
-        );
-      }
-    });
+          .bindTooltip(esc(device.name));
+    }
+    const coords = [0, 1].map((j) =>
+      field(area, p.center, j, j ? "Lng" : "Lat", "number", () => {
+        p.center = coords.map((input) => input.valueAsNumber);
+        if (p.center.every(Number.isFinite)) {
+          view.update();
+          view.map.panTo(p.center);
+        }
+      }),
+    );
+    for (const k of ["inside", "near", "horizon"])
+      field(area, p, k, tr(k) + " (m)", "number", () => {
+        if (p[k] > 0) view.update();
+      });
   }
   places();
-  $("#add").onclick = () => {
-    d.places.push(newPlace());
-    places();
-    $("#places").lastChild.scrollIntoView();
-  };
+  $("#add").remove();
   $("#cancel").onclick = () => dialog.close();
-  const c = structuredClone(data.config);
   if (index != null)
     $("#delete").onclick = () => {
       if (confirm(tr("remove") + "?")) {
-        c.devices.splice(index, 1);
+        if (isPlace) {
+          const key = slug(c.places[index].name);
+          if (c.devices.some((x) => x.places.some((y) => y.place === key)))
+            return alert(tr("unlink"));
+          c.places.splice(index, 1);
+        } else c.devices.splice(index, 1);
         save(c);
       }
     };
   $("form").onsubmit = (e) => {
     e.preventDefault();
-    c.devices[index ?? data.config.devices.length] = d;
+    if (isPlace) {
+      const { name, center, inside, near, horizon } = d.places[0];
+      if (c.places.some((p, i) => i !== index && slug(p.name) === slug(name)))
+        return alert(name);
+      if (index != null) {
+        const old = slug(data.config.places[index].name);
+        for (const device of c.devices)
+          for (const link of device.places)
+            if (link.place === old) link.place = slug(name);
+      }
+      c.places[index ?? c.places.length] = {
+        name,
+        center,
+        inside,
+        near,
+        horizon,
+      };
+    } else c.devices[index ?? data.config.devices.length] = d;
     save(c);
   };
 }
@@ -324,7 +452,8 @@ function historyView() {
   const names = new Map();
   for (const r of data.logs) if (r.id) names.set(r.id, r.name);
   for (const d of data.config.devices)
-    for (const p of d.places) names.set(prefix(d, p), d.name + " · " + p.name);
+    for (const p of linked(data.config, d))
+      names.set(prefix(d, p), d.name + " · " + p.name);
   if (!filters.list && !filters.place)
     filters.place =
       data.logs.find((r) => r.pos && r.zone !== "outside")?.id ||
@@ -379,7 +508,7 @@ function historyView() {
     const start = filters.from ? new Date(filters.from).getTime() : -Infinity;
     const end = filters.to ? new Date(filters.to).getTime() + 59999 : Infinity;
     const current = data.config.devices.flatMap((d) =>
-      d.places.filter((p) => prefix(d, p) === filters.place),
+      linked(data.config, d).filter((p) => prefix(d, p) === filters.place),
     )[0];
     const inRange = (r) => r.time >= start && r.time <= end;
     const inZone = (r) =>
@@ -404,7 +533,7 @@ function historyView() {
       out.innerHTML = rows
         .map(
           (r, i) =>
-            `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination"].includes(r.reason) ? "⛔ " : ""}${tr(r.reason)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${esc(r.sensor || r.detail)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.trail?.length ? button("map" + i, "⌖ GPS") : ""}</div>`,
+            `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination"].includes(r.reason) ? "⛔ " : ""}${tr(r.reason)}${outcome(r)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${requestText(r)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.trail?.length ? button("map" + i, "⌖ GPS") : ""}</div>`,
         )
         .join("");
       rows.forEach((r, i) => {
@@ -436,7 +565,9 @@ function historyView() {
     if (!events.length) return;
     out.innerHTML = `<div id="route" class="map"></div><div class="row legend"><span>● ${tr("inside")}</span><span>● ${tr("near")}</span><span>● ${tr("horizon")}</span></div><div id="track"></div><input id="cursor" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div class="row" id="commands"></div>`;
     const p = events.at(-1).place || current;
-    const map = (activeMap = p ? mapView($("#route"), p).map : L.map("route", { zoomAnimation: false }));
+    const map = (activeMap = p
+      ? mapView($("#route"), p).map
+      : L.map("route", { zoomAnimation: false }));
     if (!p) tiles(map);
     const bounds = L.latLngBounds([]);
     for (const part of segments) {
@@ -462,9 +593,10 @@ function historyView() {
       const r = events[i];
       cursor.value = span ? r.time - first : i;
       dot.setLatLng(r.pos).bringToFront();
-      if (!map.getBounds().contains(r.pos)) map.panTo(r.pos, { animate: false });
+      if (!map.getBounds().contains(r.pos))
+        map.panTo(r.pos, { animate: false });
       $("#reading").innerHTML =
-        `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.reason)} ${tr(r.status || "")}<code>${esc(r.sensor || r.detail)}</code>`;
+        `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.reason)}${outcome(r)} ${tr(r.status || "")}<code>${requestText(r)}</code>`;
     }
     cursor.oninput = () => {
       const t = +cursor.value;
@@ -489,15 +621,15 @@ function historyView() {
           .on("click", () => select(i));
         return;
       }
-      const label =
-        (r.action === "open" ? "↑ OPEN" : "↓ CLOSE") +
-        (r.status === "sent" ? "" : " · " + tr(r.status));
-      const color =
-        r.status !== "sent"
-          ? "#736575"
-          : r.action === "open"
-            ? "#087667"
-            : "#be471a";
+      const label = r.cleared
+        ? r.cleared.toUpperCase() + " · false"
+        : (r.action === "open" ? "↑ OPEN" : "↓ CLOSE") +
+          (["sent", "active"].includes(r.status) ? "" : " · " + tr(r.status));
+      const color = !["sent", "active"].includes(r.status)
+        ? "#736575"
+        : r.action === "open"
+          ? "#087667"
+          : "#be471a";
       const pin = L.marker(r.pos, {
         icon: L.divIcon({
           className: "command",
@@ -532,7 +664,7 @@ function historyView() {
 function showDetail(r) {
   dialog.innerHTML =
     title(esc(r.name), button("close", "×")) +
-    `<code>${esc(r.sensor)} ${esc(r.detail)}</code><p>${stamp(r.time)} · ${tr(r.reason)} · ${tr(r.zone)} ${meters(r.meters)} · ${tr("destination")} ${meters(r.target)} · ${tr("gear")} ${esc(r.gear || "—")}</p><div class="map"></div><input id="seek" type="range" min="0" max="${r.trail.length - 1}" value="${r.trail.length - 1}"><output></output>`;
+    `<code>${esc(r.sensor)} ${esc(r.detail)}</code><p>${stamp(r.time)} · ${tr(r.reason)}${outcome(r)} · ${tr(r.zone)} ${meters(r.meters)} · ${tr("destination")} ${meters(r.target)} · ${tr("gear")} ${esc(r.gear || "—")}</p><div class="map"></div><input id="seek" type="range" min="0" max="${r.trail.length - 1}" value="${r.trail.length - 1}"><output></output>`;
   dialog.showModal();
   $("#close").onclick = () => dialog.close();
   const { map } = mapView(dialog.querySelector(".map"), r.place, r.trail);
@@ -606,7 +738,7 @@ async function settings() {
 }
 refresh().catch((e) => (main.textContent = e.message));
 setInterval(() => {
-  if (!dialog.open && page === "devices" && !document.hidden)
+  if (!dialog.open && ["devices", "places"].includes(page) && !document.hidden)
     refresh().catch(() => {
       $("header").textContent = tr("disconnected");
     });

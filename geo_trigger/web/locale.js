@@ -10,6 +10,22 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  places: "Places|Miejsca|Orte|Lugares|Lieux|Luoghi|Locais",
+  holders:
+    "Held by|Podtrzymuje|Gehalten von|Mantiene|Maintenu par|Mantenuto da|Mantido por",
+  released: "Release|Zwolnij|Freigeben|Liberar|Libérer|Rilascia|Libertar",
+  releaseLog:
+    "Released|Zwolniono|Freigegeben|Liberado|Libéré|Rilasciato|Libertado",
+  active: "Active|Aktywne|Aktiv|Activo|Actif|Attivo|Ativo",
+  blocked: "Blocked|Zablokowano|Blockiert|Bloqueado|Bloqué|Bloccato|Bloqueado",
+  idle: "Idle|Brak żądania|Inaktiv|Inactivo|Inactif|Inattivo|Inativo",
+  open: "Open|Otwórz|Öffnen|Abrir|Ouvrir|Apri|Abrir",
+  close: "Close|Zamknij|Schließen|Cerrar|Fermer|Chiudi|Fechar",
+  createFirst:
+    "Add a place in Places|Dodaj miejsce w zakładce Miejsca|Ort unter Orte hinzufügen|Añade un lugar en Lugares|Ajoutez un lieu dans Lieux|Aggiungi un luogo in Luoghi|Adicione um local em Locais",
+  unlink:
+    "Disconnect devices first|Najpierw odłącz urządzenia|Zuerst Geräte trennen|Desconecta los dispositivos|Déconnectez les appareils|Scollega i dispositivi|Desligue os dispositivos",
+
   noTrend:
     "Unknown trend|Nieznany kierunek|Richtung unbekannt|Dirección desconocida|Direction inconnue|Direzione sconosciuta|Direção desconhecida",
   horizon: "Horizon|Horyzont|Horizont|Horizonte|Horizon|Orizzonte|Horizonte",
