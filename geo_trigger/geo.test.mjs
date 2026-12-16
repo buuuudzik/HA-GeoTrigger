@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRuntime } from "./runtime.mjs";
-import { trend, sample, validate, decide, prefix } from "./web/rules.mjs";
+import {
+  latestVisit,
+  trend,
+  sample,
+  validate,
+  decide,
+  prefix,
+} from "./web/rules.mjs";
 const p = {
   name: "Dom",
   center: [52, 21],
@@ -357,4 +364,42 @@ test("opening cancels a held close, manual release never replays it", async () =
       .slice(offset)
       .some(([k, v]) => k.endsWith("_close_request") && v === "true"),
   );
+});
+test("last trip includes the exit and all intervening rows for one pair", () => {
+  const logs = [
+    "outside",
+    "near",
+    "outside",
+    "horizon",
+    "inside",
+    "unknown",
+    "near",
+    "horizon",
+    "outside",
+    "outside",
+  ]
+    .map((zone, time) => ({
+      zone,
+      time,
+      id: "A",
+      pos: zone === "unknown" ? null : [52, 21],
+    }))
+    .reverse();
+  logs.splice(5, 0, { id: "B", time: 4, zone: "outside", pos: [51, 20] });
+  const trip = latestVisit(logs, "A");
+  assert.deepEqual(
+    [...trip.rows].map((r) => r.time),
+    [8, 7, 6, 5, 4, 3],
+  );
+  assert.equal(trip.ongoing, false);
+  assert.equal(trip.partial, false);
+  assert.equal(latestVisit(logs, "B"), null);
+  const current = latestVisit(
+    logs.filter((r) => r.time >= 3 && r.time < 8),
+    "A",
+  );
+  assert.equal(current.ongoing, true);
+  assert.equal(current.partial, true);
+  assert.equal(current.start, 3);
+  assert.equal(current.end, 7);
 });

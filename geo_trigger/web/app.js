@@ -1,5 +1,5 @@
 import { languages, t, resolveLanguage } from "./locale.js";
-import { slug, linked, prefix, validate } from "./rules.mjs";
+import { latestVisit, slug, linked, prefix, validate } from "./rules.mjs";
 import "./widget.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -76,7 +76,7 @@ function render() {
     `<b>◉ GeoTrigger</b><nav>${["devices", "places", "logs", "settings"].map((k, i) => button(k, ["⌖ ", "◎ ", "≋ ", "⚙ "][i] + tr(k), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
   $("nav").onclick = (e) => {
     if (e.target.id) {
-      if (e.target.id === "logs" && page !== "logs") filters.lastHour = true;
+      if (e.target.id === "logs" && page !== "logs") filters.range = "hour";
       page = e.target.id;
       render();
     }
@@ -238,7 +238,7 @@ function placesView() {
       Object.assign(filters, {
         place: id,
         list: false,
-        lastHour: true,
+        range: "hour",
         local: false,
       });
       only = false;
@@ -450,7 +450,7 @@ const filters = {
   to: "",
   local: true,
   list: false,
-  lastHour: true,
+  range: "hour",
 };
 function localMinute(time) {
   const offset = new Date(time).getTimezoneOffset();
@@ -460,7 +460,7 @@ let activeMap;
 function historyView() {
   const now = Date.now();
   const hourAgo = now - 3600000;
-  if (filters.lastHour) {
+  if (filters.range === "hour") {
     filters.from = localMinute(hourAgo);
     filters.to = localMinute(now);
   }
@@ -471,12 +471,29 @@ function historyView() {
   for (const d of data.config.devices)
     for (const p of linked(data.config, d))
       names.set(prefix(d, p), d.name + " · " + p.name);
-  if (!filters.list && !filters.place)
+  if ((!filters.list || filters.range === "visit") && !filters.place)
     filters.place =
       data.logs.find((r) => r.pos && r.zone !== "outside")?.id ||
       data.logs.find((r) => r.pos)?.id ||
       names.keys().next().value ||
       "";
+  const current = data.config.devices.flatMap((d) =>
+    linked(data.config, d).filter((p) => prefix(d, p) === filters.place),
+  )[0];
+  const visit =
+    filters.range === "visit"
+      ? latestVisit(data.logs, filters.place, current?.horizon)
+      : null;
+  if (filters.range === "today") {
+    const midnight = new Date(now);
+    midnight.setHours(0, 0, 0, 0);
+    filters.from = localMinute(midnight.getTime());
+    midnight.setDate(midnight.getDate() + 1);
+    filters.to = localMinute(midnight.getTime() - 1);
+  } else if (filters.range === "visit") {
+    filters.from = visit ? localMinute(visit.start) : "";
+    filters.to = visit ? localMinute(visit.end) : "";
+  }
   main.innerHTML =
     title(
       tr("logs"),
@@ -484,15 +501,26 @@ function historyView() {
         button("timeline", "⌖ " + tr("map"), filters.list ? "" : "primary") +
         button("list", "☷ " + tr("list"), filters.list ? "primary" : ""),
     ) +
-    `<article class="journey"><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
+    `<article class="journey"><div class="row">${["hour", "today", "visit"].map((k) => button(k, tr(k), filters.range === k ? "primary" : "")).join("")}
+ <small>${visit ? [visit.ongoing ? tr("ongoing") : "", visit.partial ? tr("partial") : ""].filter(Boolean).join(" · ") : ""}</small></div><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
  ${["from", "to"].map((k) => "<label>" + tr(k) + '<input type="datetime-local" id="' + k + '"></label>').join("")}</div>
  <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div id="results"></div></article>`;
+  for (const k of ["hour", "today", "visit"])
+    $("#" + k).onclick = () => {
+      filters.range = k;
+      if (k === "visit") filters.local = only = false;
+      historyView();
+    };
   for (const k of ["place", "from", "to"]) {
     const el = $("#" + k);
     el.value = filters[k];
     el.onchange = () => {
-      if (k !== "place") filters.lastHour = false;
+      if (k !== "place") filters.range = "manual";
       filters[k] = el.value;
+      if (k === "place") return historyView();
+      for (const name of ["hour", "today", "visit"])
+        $("#" + name).classList.remove("primary");
+      $(".journey .row small").textContent = "";
       draw();
     };
   }
@@ -515,7 +543,7 @@ function historyView() {
     historyView();
   };
   $("#reset").onclick = () => {
-    filters.lastHour = false;
+    filters.range = "manual";
     filters.from = filters.to = "";
     filters.local = only = false;
     historyView();
@@ -524,20 +552,22 @@ function historyView() {
   function draw() {
     activeMap?.remove();
     activeMap = null;
-    const start = filters.lastHour
-      ? hourAgo
-      : filters.from
-        ? new Date(filters.from).getTime()
-        : -Infinity;
-    const end = filters.lastHour
-      ? now
-      : filters.to
-        ? new Date(filters.to).getTime() + 59999
-        : Infinity;
-    const current = data.config.devices.flatMap((d) =>
-      linked(data.config, d).filter((p) => prefix(d, p) === filters.place),
-    )[0];
-    const inRange = (r) => r.time >= start && r.time <= end;
+    const start =
+      filters.range === "hour"
+        ? hourAgo
+        : filters.from
+          ? new Date(filters.from).getTime()
+          : -Infinity;
+    const end =
+      filters.range === "hour"
+        ? now
+        : filters.to
+          ? new Date(filters.to).getTime() + 59999
+          : Infinity;
+    const inRange = (r) =>
+      filters.range === "visit"
+        ? visit?.rows.has(r)
+        : r.time >= start && r.time <= end;
     const inZone = (r) =>
       !filters.local ||
       (r.pos &&

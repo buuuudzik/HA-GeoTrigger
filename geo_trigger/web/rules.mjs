@@ -199,3 +199,37 @@ export function trend(prev, now) {
       ? "approaching"
       : "departing";
 }
+
+// Logs are newest first. Include the first outside fix, never later outside travel.
+export function latestVisit(logs, id, horizon) {
+  const records = logs.filter((r) => r.id === id);
+  let exit = -1,
+    entry = -1,
+    partial = true;
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (!r.pos || r.zone === "unknown") continue;
+    const outside =
+      !r.place?.horizon && horizon && Number.isFinite(r.meters)
+        ? r.meters > horizon
+        : r.zone === "outside";
+    if (outside) {
+      if (entry >= 0) {
+        partial = false;
+        break;
+      }
+      exit = i;
+    } else {
+      entry = i;
+    }
+  }
+  if (entry < 0) return null;
+  const last = exit < 0 ? 0 : exit;
+  return {
+    rows: new Set(records.slice(last, entry + 1)),
+    start: records[entry].time,
+    end: records[last].time,
+    ongoing: exit < 0,
+    partial,
+  };
+}

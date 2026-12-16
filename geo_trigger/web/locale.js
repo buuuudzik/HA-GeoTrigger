@@ -10,6 +10,15 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  hour: "Last hour|Ostatnia godzina|Letzte Stunde|Última hora|Dernière heure|Ultima ora|Última hora",
+  today: "Today|Dzisiaj|Heute|Hoy|Aujourd’hui|Oggi|Hoje",
+  visit:
+    "Last trip|Ostatnia trasa|Letzte Fahrt|Último trayecto|Dernier trajet|Ultimo percorso|Último percurso",
+  ongoing:
+    "No exit yet|Brak wyjazdu|Noch keine Ausfahrt|Sin salida|Pas encore de sortie|Nessuna uscita|Sem saída",
+  partial:
+    "Entry missing|Brak zapisu wjazdu|Einfahrt fehlt|Falta la entrada|Entrée manquante|Ingresso mancante|Entrada em falta",
+
   places: "Places|Miejsca|Orte|Lugares|Lieux|Luoghi|Locais",
   holders:
     "Held by|Podtrzymuje|Gehalten von|Mantiene|Maintenu par|Mantenuto da|Mantido por",
