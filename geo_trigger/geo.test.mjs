@@ -403,3 +403,53 @@ test("last trip includes the exit and all intervening rows for one pair", () => 
   assert.equal(current.start, 3);
   assert.equal(current.end, 7);
 });
+test("Core handoff stops REST writes across restarts and only sends derived states", async () => {
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  let sink;
+  const calls = [],
+    views = [];
+  const options = {
+    file,
+    ha: {
+      connect(x) {
+        sink = x;
+      },
+    },
+    request: async (url) => {
+      calls.push(url);
+      return { ok: true };
+    },
+  };
+  const first = createRuntime(options);
+  await first.configure(c);
+  const disconnect = first.subscribeEntities((view) => views.push(view));
+  await first.stop();
+  disconnect();
+  const restored = createRuntime(options);
+  const states = [
+    { entity_id: d.position, ...gps(52) },
+    { entity_id: d.gear, state: "p" },
+    { entity_id: d.presence, state: "on" },
+  ];
+  sink.snapshot(states, null, {});
+  const ready = new Promise((resolve) =>
+    restored.subscribeEntities((view) => {
+      views.push(view);
+      resolve();
+    }),
+  );
+  await ready;
+  sink.event({ data: { entity_id: d.gear, new_state: { state: "d" } } });
+  assert.equal(
+    views.at(-1).entities.find((e) => e.id === "sensor.place_dom_command")
+      .value,
+    "open",
+  );
+  assert.equal(views.at(-1).entities.length, 7);
+  assert(!JSON.stringify(views).includes("latitude"));
+  assert(!JSON.stringify(views).includes(d.position));
+  sink.connection(false, "test");
+  assert.equal(views.at(-1).connected, false);
+  await restored.stop();
+  assert.deepEqual(calls, []);
+});

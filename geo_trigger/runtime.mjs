@@ -31,10 +31,12 @@ export function createRuntime({
     connected = false,
     home,
     queue = Promise.resolve(),
+    native = false,
     saving = false;
   try {
     const data = JSON.parse(readFileSync(file, "utf8"));
     config = validate(data.config);
+    native = data.native === true;
     logs = data.logs;
     for (const [id, reason] of data.holds || []) holds.set(id, reason);
   } catch (e) {
@@ -51,7 +53,7 @@ export function createRuntime({
   async function persist(c = config) {
     await writeFile(
       file + ".tmp",
-      JSON.stringify({ config: c, logs, holds: [...holds] }),
+      JSON.stringify({ config: c, native, logs, holds: [...holds] }),
       {
         mode: 0o600,
       },
@@ -88,6 +90,7 @@ export function createRuntime({
       ["open", "close"].map((a) => "sensor." + id + "_" + a + "_request"),
     );
   async function publish(id, state, extra = {}) {
+    if (native) return;
     const existing = states.get(id);
     if (existing && existing.attributes?.geo_trigger !== true)
       throw Error("ID collision: " + id);
@@ -113,6 +116,7 @@ export function createRuntime({
   }
   function updateProximity(id, now, direction) {
     trends.set(id, direction);
+    if (native) return;
     for (const [suffix, value] of Object.entries({
       zone: now.pos ? now.zone : "unavailable",
       trend: direction,
@@ -144,6 +148,7 @@ export function createRuntime({
   }
   const published = new Map();
   function publishGroup(p, row, attempt = 0) {
+    if (native) return;
     const { groupSensor, command } = group(p);
     const token = {};
     versions.set(groupSensor, token);
@@ -230,6 +235,52 @@ export function createRuntime({
     Object.assign(row, group(p));
     publishGroup(p, row);
   }
+  // Only derived outputs cross the private Core socket. No coordinates or source IDs.
+  const consumers = new Set();
+  function registryView() {
+    const entities = [];
+    const add = (base, device, name, place, action, zone, direction) => {
+      const values = {
+        open_request: String(action === "open"),
+        close_request: String(action === "close"),
+      };
+      if (place) {
+        values.proximity_zone = zone === "unknown" ? "unavailable" : zone;
+        values.proximity_trend = direction ?? "unknown";
+      } else values.command = action;
+      for (const [kind, value] of Object.entries(values)) {
+        entities.push({
+          id: "sensor." + base + "_" + kind,
+          device,
+          name,
+          place,
+          kind,
+          value,
+        });
+      }
+    };
+    for (const { d, p, id } of places()) {
+      add(
+        id,
+        d.type + "_" + slug(d.name),
+        d.name,
+        p.name,
+        holds.get(id)?.action,
+        sample(d, p, states).zone,
+        trends.get(id),
+      );
+    }
+    for (const p of config.places) {
+      const base = "place_" + slug(p.name);
+      add(base, base, p.name, null, group(p).command);
+    }
+    return { connected, entities };
+  }
+  function notifyCore() {
+    if (!consumers.size) return;
+    const view = registryView();
+    for (const send of consumers) send(view);
+  }
   function sync() {
     versions.clear();
     published.clear();
@@ -238,7 +289,7 @@ export function createRuntime({
     trails.clear();
     for (const id of holds.keys())
       if (!places().some((x) => x.id === id)) holds.delete(id);
-    if (!connected) return;
+    if (!connected) return notifyCore();
     const wanted = new Set(outputs());
     for (const { d, p, id } of places()) {
       const now = sample(d, p, states);
@@ -267,12 +318,15 @@ export function createRuntime({
           log({ reason: "error", detail: e.message }),
         );
     }
+    notifyCore();
   }
   function event({ data: { entity_id: key, new_state: s } }) {
     if (s?.last_updated && states.get(key)?.last_updated >= s.last_updated)
       return;
+    let changed = false;
     for (const { d, p, id } of places()) {
       if (!sources(d).includes(key)) continue;
+      changed = true;
       const prev = sample(d, p, states);
       const now = sample(d, p, { get: (k) => (k === key ? s : states.get(k)) });
       if (key === d.position)
@@ -315,6 +369,7 @@ export function createRuntime({
     }
     if (s) states.set(key, s);
     else states.delete(key);
+    if (changed) notifyCore();
   }
   const disconnect = ha.connect({
     snapshot(list, tz, c) {
@@ -327,13 +382,32 @@ export function createRuntime({
     event,
     connection(ok, detail) {
       connected = ok;
+      notifyCore();
       log({ reason: "disconnected", detail });
     },
   });
   return {
+    subscribeEntities(send) {
+      // Finish any REST writes before Core claims the original IDs.
+      native = true;
+      let closed = false;
+      enqueue(async () => {
+        await persist();
+        if (closed) return;
+        consumers.add(send);
+        send(registryView());
+      }).catch(() => send(null));
+      return () => {
+        closed = true;
+        consumers.delete(send);
+      };
+    },
     async loaded() {
       try {
-        return (await ha.call("geo_trigger/status")).version === "0.1.0";
+        return (
+          (await ha.call("geo_trigger/status")).version === "0.4.0" &&
+          consumers.size > 0
+        );
       } catch {
         return false;
       }
@@ -366,6 +440,7 @@ export function createRuntime({
         ...group(p),
       });
       publishGroup(p, row);
+      notifyCore();
       await enqueue(() => persist());
     },
     panel: () => ({

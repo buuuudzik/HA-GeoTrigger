@@ -103,7 +103,9 @@ const words = {
   admin:
     "Admin-only widgets|Widżety tylko dla administratorów|Widgets nur für Admins|Widgets solo para administradores|Widgets réservés aux admins|Widget solo per amministratori|Widgets só para administradores",
   install:
-    "Install widgets|Zainstaluj widżety|Widgets installieren|Instalar widgets|Installer les widgets|Installa widget|Instalar widgets",
+    "Install integration and widgets|Zainstaluj integrację i widżety|Integration und Widgets installieren|Instalar integración y widgets|Installer l’intégration et les widgets|Installa integrazione e widget|Instalar integração e widgets",
+  registryHelp:
+    "Restart Core after installing. Existing geo_trigger: entries are imported automatically. Otherwise add GeoTrigger in Settings → Devices & services.|Po instalacji uruchom ponownie Core. Istniejący wpis geo_trigger: zostanie zaimportowany automatycznie. Jeśli go nie masz, dodaj GeoTrigger w Ustawienia → Urządzenia i usługi.|Core nach der Installation neu starten. geo_trigger: wird automatisch importiert. Sonst GeoTrigger unter Einstellungen → Geräte & Dienste hinzufügen.|Reinicia Core. Se importa geo_trigger: automáticamente. Si no existe, añade GeoTrigger en Ajustes → Dispositivos y servicios.|Redémarrez Core. L’entrée geo_trigger: est importée automatiquement. Sinon ajoutez GeoTrigger dans Paramètres → Appareils et services.|Riavvia Core. La voce geo_trigger: viene importata automaticamente. Altrimenti aggiungi GeoTrigger in Impostazioni → Dispositivi e servizi.|Reinicie o Core. A entrada geo_trigger: é importada automaticamente. Caso contrário, adicione GeoTrigger em Definições → Dispositivos e serviços.",
   widgetRestart:
     "Restart Core|Uruchom ponownie Core|Core neu starten|Reiniciar Core|Redémarrer Core|Riavvia Core|Reiniciar Core",
   widgetError:

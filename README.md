@@ -1,4 +1,4 @@
-# GeoTrigger 0.3.3
+# GeoTrigger 0.4.0
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -8,9 +8,17 @@ Open **Guide** for entity IDs and a logbook automation tailored to the selected 
 
 Add the repository, install GeoTrigger and open **Places**. Name a place, click the map and set the three radii in metres. In **Devices**, add a car or GPS tracker, select a position entity with numeric `latitude` and `longitude` attributes and check one or more places. Cars can use a destination with the same attributes, an occupancy sensor and a gear sensor. Enable D/P and destination checks separately for each link.
 
-## Shared requests in 0.3.0
+## Home Assistant registry in 0.4.0
 
-**Update existing automations before switching over.** REST sensors now hold the strings `"true"` and `"false"` instead of timestamps. Use the shared pair for a gate. Per-device sensors such as `sensor.car_tesla_place_dom_open_request` still identify each device. The combined `sensor.place_dom_command` reports `open`, `close` or `idle`. Choose one source of control to avoid duplicate actions.
+1. Update and start the app. In its settings, choose **Install integration and widgets** if the integration files are missing or outdated.
+2. Restart Home Assistant Core. Existing `geo_trigger:` YAML installations are imported automatically. Otherwise use **Settings → Devices & services → Add integration → GeoTrigger**.
+3. Open **GeoTrigger** under Devices & services. Each linked car or tracker has four sensors per place. Each place has three shared sensors. The dashboard JavaScript resource is optional.
+
+Until the first connection to the new integration, the app continues publishing legacy REST states. Once connected, Core owns the entities and marks them unavailable if the app disconnects. Keep the integration enabled. The existing entity IDs are requested on migration. An unrelated entity already owning an ID is left intact. Registry permissions govern access to the sensors independently of the card setting.
+
+## Shared requests since 0.3.0
+
+**Update existing automations before switching over.** Request sensors hold the strings `"true"` and `"false"` instead of timestamps. Use the shared pair for a gate. Per-device sensors such as `sensor.car_tesla_place_dom_open_request` still identify each device. The combined `sensor.place_dom_command` reports `open`, `close` or `idle`. Choose one source of control to avoid duplicate actions.
 
 | Event | Lifetime |
 |---|---|
@@ -21,7 +29,7 @@ Add the repository, install GeoTrigger and open **Places**. Name a place, click 
 
 Open has priority. When A leaves while B still requests open, A’s close is suppressed. B can request close when it leaves. Blocked requests never replay automatically. **Release** cancels a hold without sending an opposite request. GPS loss alone during a trip keeps active open holds and clears close holds. On reconnection stored requests are checked against the current position. Only configure occupancy if its `on` state reliably indicates a person in the car. Arrival destination checks use the configured tolerance at entry. The app does not check gate state or control hardware. Keep physical interlocks in the receiving system.
 
-Legacy places with matching name, centre and radii merge automatically. Conflicting geometries receive numbered names. Review IDs after migration or renaming. These REST states have no registry entry.
+Legacy places with matching name, centre and radii merge automatically. Conflicting geometries receive numbered names. Review IDs after migration or renaming.
 
 ## Home Assistant
 
@@ -48,7 +56,7 @@ For every car and tracker, the app also publishes:
 
 **Journey log** defaults to the last 60 minutes and opens on a map with command markers and a time slider. **Today** uses local midnight through 23:59. **Last trip** searches all retained entries for the selected device and place, from entering horizon through the first outside fix, or through the latest record if no exit was observed. Choose the place, local start and end times (inclusive minutes), or switch to List. The horizon filter starts enabled. Use ↻ to refresh. The app retains 500 entries locally plus a separate 500 samples outside horizon. Open GPS to replay up to 60 points in the preceding 15 minutes. Map tiles come from OpenStreetMap, which receives the IP and tile area. **Settings** includes language, JSON configuration backup and drag-and-drop restore. History is excluded.
 
-Optional read-only cards require **Install widgets**, adding `geo_trigger:` to configuration.yaml, restarting Core and registering `/local/geo_trigger/geo-trigger.js` as a dashboard JavaScript module. Settings checks the files and running integration separately. Each ordinary user needs read permission on every source of a displayed device. Admin-only mode hides both cards from ordinary users.
+For optional read-only cards, register `/local/geo_trigger/geo-trigger.js` as a dashboard JavaScript module. Settings checks the files and running integration separately. Each ordinary user needs read permission on every source of a displayed device. Admin-only mode hides both cards from ordinary users.
 
 ```yaml
 type: custom:geo-trigger
@@ -59,6 +67,14 @@ zone: Dom
 ```
 
 ## Polski
+
+### Rejestr urządzeń i encji od 0.4.0
+
+1. Zaktualizuj i uruchom aplikację. Jeżeli w jej ustawieniach brakuje aktualnych plików integracji, wybierz **Zainstaluj integrację i widżety**.
+2. Uruchom ponownie Home Assistant Core. Dotychczasowy wpis `geo_trigger:` z configuration.yaml jest importowany automatycznie. Jeśli go nie masz, wybierz **Ustawienia → Urządzenia i usługi → Dodaj integrację → GeoTrigger**.
+3. Otwórz **GeoTrigger** w integracjach. Każde podłączone auto lub lokalizator ma cztery sensory na miejsce. Każde miejsce ma trzy sensory wspólne.
+
+Do pierwszego połączenia działają starsze stany REST. Potem encjami zarządza Core. Pozostaw integrację włączoną. Gdy aplikacja utraci połączenie, encje staną się niedostępne. Identyfikatory są zachowywane, o ile nie zajęła ich inna integracja. Uprawnienia do encji w HA działają niezależnie od ustawienia widżetów.
 
 W zakładce **Instrukcja** wybierz miejsce i urządzenie, aby zobaczyć identyfikatory encji i przykładową automatyzację YAML dla tego miejsca.
 
@@ -74,24 +90,34 @@ Dodaj repozytorium przyciskiem u góry i uruchom GeoTrigger. W zakładce **Miejs
 
 Dla każdego miejsca auta i geolokalizatora powstają dodatkowe sensory. Przykładowo `sensor.car_tesla_place_dom_proximity_zone` zwraca `inside`, `near`, `horizon` lub `outside`. Brak GPS oznacza niedostępność. Promień horyzontu musi przekraczać „near”. Domyślnie wynosi 1000 m lub trzykrotność „near” zależnie od tego, która wartość jest większa. Sam wjazd w horyzont nie otwiera bramy. Sensor `sensor.car_tesla_place_dom_proximity_trend` porównuje odległość od miejsca w dwóch kolejnych pomiarach GPS. Spadek o co najmniej 5 m oznacza `approaching`, wzrost o co najmniej 5 m `departing`, mniejsza zmiana `stable`, a brak pary pomiarów `unknown`.
 
-Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu i znacznikami komend. **Dzisiaj** obejmuje czas lokalny od 00:00 do 23:59. **Ostatnia trasa** przeszukuje wszystkie zachowane wpisy urządzenia dla wybranego miejsca od wjazdu w horyzont do pierwszego pomiaru poza nim. Jeśli nie ma wyjazdu, pokazuje trasę do ostatniego zapisu. Wybierz miejsce i zakres lokalnego czasu z uwzględnieniem obu skrajnych minut. Przełączanie mapy i listy zachowuje filtry. Domyślnie widać punkty w granicach horyzontu. Odświeżysz dane przyciskiem ↻. Dziennik przechowuje lokalnie 500 wpisów oraz osobno 500 odczytów poza horyzontem. GPS pokazuje do 60 punktów z ostatnich 15 minut. OpenStreetMap otrzymuje adres IP i obszar mapy. Ustawienia zawierają język, kopię JSON bez historii i przywracanie przez przeciągnięcie pliku. Opcjonalne karty wymagają instalacji w Ustawieniach, wpisu `geo_trigger:` w configuration.yaml, restartu Core i dodania modułu JS podanego wyżej. Zwykły użytkownik musi mieć odczyt wszystkich źródeł urządzenia. Tryb administratora blokuje obie karty dla pozostałych osób.
+Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu i znacznikami komend. **Dzisiaj** obejmuje czas lokalny od 00:00 do 23:59. **Ostatnia trasa** przeszukuje wszystkie zachowane wpisy urządzenia dla wybranego miejsca od wjazdu w horyzont do pierwszego pomiaru poza nim. Jeśli nie ma wyjazdu, pokazuje trasę do ostatniego zapisu. Wybierz miejsce i zakres lokalnego czasu z uwzględnieniem obu skrajnych minut. Przełączanie mapy i listy zachowuje filtry. Domyślnie widać punkty w granicach horyzontu. Odświeżysz dane przyciskiem ↻. Dziennik przechowuje lokalnie 500 wpisów oraz osobno 500 odczytów poza horyzontem. GPS pokazuje do 60 punktów z ostatnich 15 minut. OpenStreetMap otrzymuje adres IP i obszar mapy. Ustawienia zawierają język, kopię JSON bez historii i przywracanie przez przeciągnięcie pliku. Opcjonalne karty wymagają dodania modułu JS podanego wyżej. Zwykły użytkownik musi mieć odczyt wszystkich źródeł urządzenia. Tryb administratora blokuje obie karty dla pozostałych osób.
 
 ## Deutsch
+
+Integration in der App installieren und Core neu starten. Ohne YAML GeoTrigger unter Geräte & Dienste hinzufügen.
 
 Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen latitude und longitude und einen benannten Ort. Klicke auf die Karte und speichere drei Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und D/P im Innenkreis optional. Orte separat erstellen und Geräte zuordnen. Öffnen hat Vorrang. Den gemeinsamen Sensor von "false" auf "true" auslösen. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
 
 ## Español
 
+Instala la integración en la aplicación y reinicia Core. Sin YAML, añade GeoTrigger en Dispositivos y servicios.
+
 Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, posición con atributos latitude y longitude y un lugar con nombre. Pulsa el mapa y guarda tres radios en metros. Entrar en «near» solicita abrir y salir de «inside» solicita cerrar. El coche admite presencia (on), tolerancia del destino al llegar y D/P dentro. Crea lugares y vincula dispositivos. Abrir tiene prioridad. Usa el cambio de "false" a "true" del sensor compartido. Consulta el YAML anterior. Trayectos muestra la ruta. En Ajustes encontrarás idioma, copia JSON y tarjetas. Para las tarjetas añade geo_trigger: a la configuración, reinicia Core y registra el módulo JS.
 
 ## Français
+
+Installez l’intégration dans l’application et redémarrez Core. Sans YAML, ajoutez GeoTrigger dans Appareils et services.
 
 Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou balise, une position avec les attributs latitude et longitude et un lieu nommé. Cliquez sur la carte et enregistrez les trois rayons en mètres. Entrer dans « near » demande l’ouverture, sortir de « inside » demande la fermeture. La voiture accepte la présence (on), la tolérance de destination à l’arrivée et D/P à l’intérieur. Créez des lieux et associez les appareils. L’ouverture est prioritaire. Utilisez le passage de "false" à "true" du capteur partagé. Voir le YAML ci-dessus. Trajets affiche le parcours. Réglages propose langue, sauvegarde JSON et cartes. Pour les cartes, ajoutez geo_trigger: à la configuration, redémarrez Core et enregistrez le module JS.
 
 ## Italiano
 
+Installa l’integrazione nell’app e riavvia Core. Senza YAML aggiungi GeoTrigger in Dispositivi e servizi.
+
 Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi latitude e longitude e un luogo con nome. Clicca sulla mappa e salva i tre raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e D/P all’interno. Crea luoghi e associa i dispositivi. L’apertura ha priorità. Usa il passaggio da "false" a "true" del sensore condiviso. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
 
 ## Português
+
+Instale a integração na aplicação e reinicie o Core. Sem YAML, adicione GeoTrigger em Dispositivos e serviços.
 
 Adicione o repositório, instale e inicie o GeoTrigger. Escolha carro ou localizador, posição com atributos latitude e longitude e um local com nome. Clique no mapa e guarde os dois raios em metros. Entrar em «near» pede abertura, sair de «inside» pede fecho. No carro pode usar presença (on), tolerância do destino à chegada e D/P no interior. Crie locais e associe dispositivos. A abertura tem prioridade. Use a mudança de "false" para "true" do sensor partilhado. Veja o YAML acima. Percursos mostra o trajeto. Definições inclui idioma, cópia JSON e cartões. Para os cartões adicione geo_trigger: à configuração, reinicie o Core e registe o módulo JS.

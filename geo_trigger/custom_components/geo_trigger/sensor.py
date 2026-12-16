@@ -1,0 +1,130 @@
+"""Live GeoTrigger states from the local app's private Unix socket."""
+
+import asyncio
+import json
+import logging
+
+import aiohttp
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+from . import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+ICONS = {
+    "open_request": "mdi:gate-open",
+    "close_request": "mdi:gate",
+    "proximity_zone": "mdi:map-marker-radius",
+    "proximity_trend": "mdi:map-marker-distance",
+    "command": "mdi:gate-arrow-right",
+}
+
+
+class GeoSensor(SensorEntity):
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_extra_state_attributes = {"geo_trigger": True}
+
+    _in_hass = False
+
+    async def async_added_to_hass(self):
+        self._in_hass = True
+
+    async def async_will_remove_from_hass(self):
+        self._in_hass = False
+
+    def __init__(self, row, connected):
+        self.entity_id = row["id"]
+        self._attr_unique_id = self.entity_id.removeprefix("sensor.")
+        self._attr_icon = ICONS[row["kind"]]
+        device = row["device"]
+        self._attr_device_info = dr.DeviceInfo(
+            identifiers={(DOMAIN, device)},
+            name=row["name"],
+            manufacturer="GeoTrigger",
+            model=device.split("_", 1)[0].title(),
+        )
+        self.apply(row, connected)
+
+    def apply(self, row, connected):
+        name = row["kind"].replace("_", " ").capitalize()
+        if row["place"]:
+            name = f"{row['place']} · {name}"
+        available = connected and row["value"] != "unavailable"
+        if (self.name, self.native_value, self.available) == (
+            name,
+            row["value"],
+            available,
+        ):
+            return
+        self._attr_name = name
+        self._attr_native_value = row["value"]
+        self._attr_available = available
+        if self._in_hass:
+            self.async_write_ha_state()
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    live = {}
+
+    def reconcile(view):
+        rows = view["entities"]
+        wanted = {row["id"] for row in rows}
+        owners = {(DOMAIN, row["device"]) for row in rows}
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if item.platform == DOMAIN and f"sensor.{item.unique_id}" not in wanted:
+                registry.async_remove(item.entity_id)
+        for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+            if not owners.intersection(device.identifiers):
+                devices.async_update_device(
+                    device.id, remove_config_entry_id=entry.entry_id
+                )
+        for key in live.keys() - wanted:
+            del live[key]
+        new = []
+        # Clear the opposite request before publishing a new one.
+        for row in sorted(rows, key=lambda r: r["value"] == "true"):
+            key = row["id"]
+            if key in live:
+                live[key].apply(row, view["connected"])
+                continue
+            existing = hass.states.get(key)
+            if (
+                existing
+                and existing.attributes.get("geo_trigger") is True
+                and registry.async_get(key) is None
+            ):
+                hass.states.async_remove(key)
+            live[key] = GeoSensor(row, view["connected"])
+            new.append(live[key])
+        if new:
+            async_add_entities(new)
+
+    async def listen():
+        timeout = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=45)
+        path = hass.config.path(".geo_trigger", "cards.sock")
+        while True:
+            try:
+                async with aiohttp.ClientSession(
+                    connector=aiohttp.UnixConnector(path=path),
+                    timeout=timeout,
+                    read_bufsize=2**20,
+                ) as client:
+                    async with client.get("http://localhost/entities") as response:
+                        response.raise_for_status()
+                        async for line in response.content:
+                            if line.strip():
+                                reconcile(json.loads(line))
+            except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as err:
+                _LOGGER.debug("GeoTrigger disconnected: %s", err)
+            except (KeyError, ValueError, TypeError):
+                _LOGGER.exception("Invalid GeoTrigger snapshot")
+            for sensor in live.values():
+                if sensor.available and sensor._in_hass:
+                    sensor._attr_available = False
+                    sensor.async_write_ha_state()
+            await asyncio.sleep(3)
+
+    entry.async_create_background_task(hass, listen(), "GeoTrigger entity stream")

@@ -48,7 +48,13 @@ async function widgetAssets(home) {
     .digest("hex")
     .slice(0, 16);
   const directory = join(home, "www", "geo_trigger");
-  const sources = ["manifest.json", "__init__.py"];
+  const sources = [
+    "manifest.json",
+    "__init__.py",
+    "config_flow.py",
+    "sensor.py",
+    "strings.json",
+  ];
   const integration = await Promise.all(
     sources.map(async (file) => [
       join(home, "custom_components", "geo_trigger", file),
@@ -193,11 +199,23 @@ export async function startWidgetBridge(runtime, home) {
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const server = createServer((request, response) =>
-    request.method === "GET" && request.url === "/view"
-      ? json(response, 200, runtime.widgetView())
-      : json(response, 404, { error: "Not found." }),
-  );
+  const server = createServer((request, response) => {
+    if (request.method !== "GET") return json(response, 405, {});
+    if (request.url === "/view")
+      return json(response, 200, runtime.widgetView());
+    if (request.url !== "/entities") return json(response, 404, {});
+    response.writeHead(200, { "Content-Type": "application/x-ndjson" });
+    const unsubscribe = runtime.subscribeEntities((view) => {
+      if (!view || response.writableLength > 2_000_000)
+        return response.destroy();
+      response.write(JSON.stringify(view) + "\n");
+    });
+    const heartbeat = setInterval(() => response.write("\n"), 15000);
+    response.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(path, () => {
@@ -250,6 +268,7 @@ if (
     process.once(signal, async () => {
       server.close();
       bridge?.close();
+      bridge?.closeAllConnections();
       await runtime.stop();
     });
 }
