@@ -405,7 +405,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.4.0" &&
+          (await ha.call("geo_trigger/status")).version === "0.4.1" &&
           consumers.size > 0
         );
       } catch {

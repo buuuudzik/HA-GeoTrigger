@@ -74,7 +74,7 @@ function render() {
   );
   document.documentElement.lang = lang;
   $("header").innerHTML =
-    `<b>◉ GeoTrigger</b><nav>${["devices", "places", "logs", "settings", "help"].map((k, i) => button(k, ["⌖ ", "◎ ", "≋ ", "⚙ ", "ⓘ "][i] + (k === "help" ? hint(lang, k) : tr(k)), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
+    `<b><img src="icon.svg" width="36" height="36" alt=""> GeoTrigger</b><nav>${["devices", "places", "logs", "settings", "help"].map((k, i) => button(k, ["⌖ ", "◎ ", "≋ ", "⚙ ", "ⓘ "][i] + (k === "help" ? hint(lang, k) : tr(k)), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
   $("nav").onclick = (e) => {
     if (e.target.id) {
       if (e.target.id === "logs" && page !== "logs") filters.range = "hour";

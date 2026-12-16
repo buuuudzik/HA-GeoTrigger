@@ -260,3 +260,4 @@ pre {
   border-radius: 10px;
   padding: 16px;
 }
+header b { display: flex; align-items: center; gap: 9px; }

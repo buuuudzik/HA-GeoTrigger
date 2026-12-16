@@ -54,6 +54,8 @@ async function widgetAssets(home) {
     "config_flow.py",
     "sensor.py",
     "strings.json",
+    "brand/icon.png",
+    "brand/icon@2x.png",
   ];
   const integration = await Promise.all(
     sources.map(async (file) => [
@@ -129,6 +131,7 @@ const staticFiles = new Map([
   ["help.js", ["help.js", "text/javascript"]],
   ["locale.js", ["locale.js", "text/javascript"]],
   ["widget.js", ["widget.js", "text/javascript"]],
+  ["icon.svg", ["icon.svg", "image/svg+xml"]],
   ["style.css", ["style.css", "text/css"]],
 ]);
 
@@ -161,7 +164,7 @@ export function createApp(
             "Cache-Control": "no-cache",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy":
-              "img-src data: https://tile.openstreetmap.org; default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+              "img-src 'self' data: https://tile.openstreetmap.org; default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
           });
           return response.end(content);
         }

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createApp, startWidgetBridge } from "../server.mjs";
 import { createRuntime } from "../runtime.mjs";
 import { createInterface } from "node:readline";
@@ -59,6 +60,11 @@ const result = await fetch(
 const installed = await result.json();
 if (!installed.cardsCurrent || !installed.integrationCurrent)
   throw Error("Installation failed");
+for (const [file, size] of [["icon.png", 256], ["icon@2x.png", 512]]) {
+  const png = await readFile(home + "/custom_components/geo_trigger/brand/" + file);
+  if (png.readUInt32BE(16) !== size || png.readUInt32BE(20) !== size)
+    throw Error("Unexpected brand image size");
+}
 app.close();
 console.log("ready");
 for await (const line of createInterface({ input: process.stdin })) {
