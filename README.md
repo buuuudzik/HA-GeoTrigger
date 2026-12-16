@@ -1,8 +1,10 @@
-# GeoTrigger 0.3.2
+# GeoTrigger 0.3.3
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
+
+Open **Guide** for entity IDs and a logbook automation tailored to the selected place and device.
 
 Add the repository, install GeoTrigger and open **Places**. Name a place, click the map and set the three radii in metres. In **Devices**, add a car or GPS tracker, select a position entity with numeric `latitude` and `longitude` attributes and check one or more places. Cars can use a destination with the same attributes, an occupancy sensor and a gear sensor. Enable D/P and destination checks separately for each link.
 
@@ -57,6 +59,8 @@ zone: Dom
 ```
 
 ## Polski
+
+W zakładce **Instrukcja** wybierz miejsce i urządzenie, aby zobaczyć identyfikatory encji i przykładową automatyzację YAML dla tego miejsca.
 
 Dodaj repozytorium przyciskiem u góry i uruchom GeoTrigger. W zakładce **Miejsca** utwórz Dom, kliknij mapę i ustaw trzy promienie. W **Urządzeniach** dodaj auto lub geolokalizator z encją pozycji (liczbowe atrybuty `latitude` i `longitude`). Zaznacz miejsca. Osobno dla każdego powiązania auta możesz włączyć D/P i wymagać celu w podanej tolerancji przy wjeździe w „near”. Cel wymaga tych samych atrybutów GPS. Podłączony czujnik obecności musi mieć stan `on`.
 

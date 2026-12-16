@@ -236,3 +236,27 @@ input[type="range"] {
 .journey .grid label {
   min-width: 0;
 }
+label small {
+  display: block;
+  margin: 5px 0;
+  font-weight: 400;
+}
+details,
+.note {
+  margin: 12px 0;
+  background: #e4f3ef;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+summary {
+  cursor: pointer;
+  color: #086655;
+  font-weight: 600;
+}
+pre {
+  overflow: auto;
+  background: #102e40;
+  color: #ecfffa;
+  border-radius: 10px;
+  padding: 16px;
+}

@@ -1,3 +1,4 @@
+import { guide, hint } from "./help.js";
 import { languages, t, resolveLanguage } from "./locale.js";
 import { latestVisit, slug, linked, prefix, validate } from "./rules.mjs";
 import "./widget.js";
@@ -73,7 +74,7 @@ function render() {
   );
   document.documentElement.lang = lang;
   $("header").innerHTML =
-    `<b>◉ GeoTrigger</b><nav>${["devices", "places", "logs", "settings"].map((k, i) => button(k, ["⌖ ", "◎ ", "≋ ", "⚙ "][i] + tr(k), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
+    `<b>◉ GeoTrigger</b><nav>${["devices", "places", "logs", "settings", "help"].map((k, i) => button(k, ["⌖ ", "◎ ", "≋ ", "⚙ ", "ⓘ "][i] + (k === "help" ? hint(lang, k) : tr(k)), page === k ? "primary" : "")).join("")}</nav><small style="color:inherit">${data.connected ? "🟢 " + tr("online") : "🟠 " + tr("disconnected")}</small>`;
   $("nav").onclick = (e) => {
     if (e.target.id) {
       if (e.target.id === "logs" && page !== "logs") filters.range = "hour";
@@ -81,6 +82,7 @@ function render() {
       render();
     }
   };
+  if (page === "help") return guide(main, data.config, lang, tr, esc);
   if (page === "places") return placesView();
   if (page === "settings") return settings();
   if (page === "logs") return historyView();
@@ -205,6 +207,9 @@ function mapView(el, p, trail = [], change) {
 function placesView() {
   main.innerHTML =
     title(tr("places"), button("newPlace", "＋ " + tr("place"), "primary")) +
+    '<p class="note">' +
+    hint(lang, "shared") +
+    "</p>" +
     data.config.places
       .map((p, i) => {
         const g = data.groups[i];
@@ -315,6 +320,22 @@ function editor(d, index) {
             : input.value.trim();
       cb();
     };
+    const helpKey =
+      k === "tolerance" ? "destination" : k === "horizon" ? "zones" : k;
+    if (
+      [
+        "presence",
+        "position",
+        "gear",
+        "destination",
+        "tolerance",
+        "horizon",
+      ].includes(k)
+    ) {
+      const note = document.createElement("small");
+      note.textContent = hint(lang, helpKey);
+      el.append(note);
+    }
     parent.append(el);
     return input;
   }
@@ -501,7 +522,7 @@ function historyView() {
         button("timeline", "⌖ " + tr("map"), filters.list ? "" : "primary") +
         button("list", "☷ " + tr("list"), filters.list ? "primary" : ""),
     ) +
-    `<article class="journey"><div class="row">${["hour", "today", "visit"].map((k) => button(k, tr(k), filters.range === k ? "primary" : "")).join("")}
+    `<article class="journey"><details><summary>ⓘ ${hint(lang, "help")}</summary>${hint(lang, "history")}</details><div class="row">${["hour", "today", "visit"].map((k) => button(k, tr(k), filters.range === k ? "primary" : "")).join("")}
  <small>${visit ? [visit.ongoing ? tr("ongoing") : "", visit.partial ? tr("partial") : ""].filter(Boolean).join(" · ") : ""}</small></div><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
  ${["from", "to"].map((k) => "<label>" + tr(k) + '<input type="datetime-local" id="' + k + '"></label>').join("")}</div>
  <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div id="results"></div></article>`;
@@ -745,7 +766,7 @@ async function settings() {
   main.innerHTML =
     title(tr("settings")) +
     `<article><label>${tr("language")}<select id="lang">${["auto", ...languages].map((x) => "<option " + (x === c.language ? "selected" : "") + ">" + x + "</option>").join("")}</select></label><label><input type="checkbox" id="admin" ${c.widgetsAdminOnly ? "checked" : ""}> ${tr("admin")}</label>${button("apply", tr("save"), "primary")}</article>
- <article><h3>${tr("backup")}</h3><a download="GeoTrigger.json" href="data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(c, null, 2))}">↓ JSON</a><label class="drop">↑ ${tr("restore")}<input type="file" accept=".json"></label></article>
+ <article><h3>${tr("backup")}</h3><p>${hint(lang, "backup")}</p><a download="GeoTrigger.json" href="data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(c, null, 2))}">↓ JSON</a><label class="drop">↑ ${tr("restore")}<input type="file" accept=".json"></label></article>
  <article><h3>Dashboard</h3><geo-trigger></geo-trigger><p id="versions"></p>${button("install", tr("install"))}<code>configuration.yaml → geo_trigger:</code>${tr("widgetRestart")}<code>/local/geo_trigger/geo-trigger.js</code><code>type: custom:geo-trigger</code><code>type: custom:geo-trigger-zone<br>zone: Dom</code></article><a target="_blank" rel="noopener" href="https://buymeacoffee.com/buuuudzik">☕ Buy me a coffee</a>`;
   $("#apply").onclick = () =>
     save({

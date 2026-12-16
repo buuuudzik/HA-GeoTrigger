@@ -120,6 +120,7 @@ const staticFiles = new Map([
   ["", ["index.html", "text/html"]],
   ["index.html", ["index.html", "text/html"]],
   ["app.js", ["app.js", "text/javascript"]],
+  ["help.js", ["help.js", "text/javascript"]],
   ["locale.js", ["locale.js", "text/javascript"]],
   ["widget.js", ["widget.js", "text/javascript"]],
   ["style.css", ["style.css", "text/css"]],
