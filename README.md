@@ -1,4 +1,4 @@
-# GeoTrigger 0.7.1
+# GeoTrigger 0.7.2
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -10,7 +10,7 @@ Add the repository, install GeoTrigger and open **Places**. Name a place, click 
 
 ## GPS motion in 0.7.0
 
-Since 0.7.1, dashboard cards and in-app previews show speed and movement. An amber badge stays visible for five minutes after the last driving detection, even when stopped or missing GPS.
+While driving, both cars and trackers show spinning wheels. Heat waves indicate driving detected within five minutes, not a temperature measurement. Since 0.7.1, dashboard cards and in-app previews show speed and movement. An amber badge stays visible for five minutes after the last driving detection, even when stopped or missing GPS.
 
 Update the integration and restart Home Assistant Core. Each device gets one set of entities across all places. Replace `car_tesla` with the device prefix, for example `tracker_gps`.
 
@@ -96,7 +96,7 @@ zone: Dom
 
 ## Polski
 
-Widżety pokazują prędkość i rodzaj ruchu. Bursztynowa etykieta pozostaje widoczna przez 5 minut od ostatniego wykrycia jazdy, również po zatrzymaniu lub utracie GPS.
+Podczas jazdy samochód z obracającymi się kołami oznacza również lokalizator. Fale ciepła wskazują jazdę w ostatnich 5 minutach, niezależnie od temperatury silnika. Widżety pokazują prędkość i rodzaj ruchu. Bursztynowa etykieta pozostaje widoczna przez 5 minut od ostatniego wykrycia jazdy, również po zatrzymaniu lub utracie GPS.
 
 Każdy samochód i lokalizator ma encje prędkości GPS, rodzaju ruchu, bieżącej jazdy oraz jazdy w ostatnich 5 minutach. Ruch do 6 km/h włącznie uznajemy za pieszy, szybszy za jazdę. Po 2 minutach bez pomiaru bieżące wskazania są niedostępne. Po aktualizacji integracji uruchom ponownie Home Assistant Core.
 
@@ -139,7 +139,7 @@ Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu
 
 ## Deutsch
 
-Widgets zeigen Geschwindigkeit und Bewegung. Ein gelber Hinweis bleibt nach der letzten erkannten Fahrt 5 Minuten sichtbar.
+Drehende Räder zeigen Fahrt an, Wärmewellen eine Fahrt in den letzten 5 Minuten. Widgets zeigen Geschwindigkeit und Bewegung. Ein gelber Hinweis bleibt nach der letzten erkannten Fahrt 5 Minuten sichtbar.
 
 Jedes Auto und jeder Tracker meldet GPS-Geschwindigkeit, Bewegungsart, aktuelle Fahrt und Fahrten in den letzten 5 Minuten. Bis 6 km/h gilt Bewegung als Gehen, darüber als Fahren. Nach dem Integrationsupdate Home Assistant Core neu starten.
 
@@ -153,7 +153,7 @@ Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Au
 
 ## Español
 
-Los widgets muestran velocidad y movimiento. El aviso ámbar se mantiene 5 minutos desde la última detección de conducción.
+Las ruedas giran al circular. Las ondas de calor indican conducción en los últimos 5 minutos. Los widgets muestran velocidad y movimiento. El aviso ámbar se mantiene 5 minutos desde la última detección de conducción.
 
 Cada coche y localizador indica velocidad GPS, tipo de movimiento, circulación actual y durante los últimos 5 minutos. Hasta 6 km/h se considera marcha a pie y por encima se considera conducción. Reinicia Home Assistant Core tras actualizar la integración.
 
@@ -167,7 +167,7 @@ Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, p
 
 ## Français
 
-Les widgets affichent la vitesse et le mouvement. Le badge orange reste visible 5 minutes après la dernière détection de conduite.
+Les roues tournent en roulant. Les vagues de chaleur signalent une conduite dans les 5 dernières minutes. Les widgets affichent la vitesse et le mouvement. Le badge orange reste visible 5 minutes après la dernière détection de conduite.
 
 Chaque voiture et traceur indique la vitesse GPS, le type de mouvement, la conduite actuelle et celle des 5 dernières minutes. Jusqu’à 6 km/h le mouvement correspond à la marche, au-delà à la conduite. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
 
@@ -181,7 +181,7 @@ Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou bal
 
 ## Italiano
 
-I widget mostrano velocità e movimento. L’avviso ambra resta visibile per 5 minuti dopo l’ultimo rilevamento di guida.
+Le ruote girano durante la guida. Le onde di calore indicano la guida negli ultimi 5 minuti. I widget mostrano velocità e movimento. L’avviso ambra resta visibile per 5 minuti dopo l’ultimo rilevamento di guida.
 
 Ogni auto e localizzatore indica velocità GPS, tipo di movimento, guida attuale e negli ultimi 5 minuti. Fino a 6 km/h il movimento è considerato camminata, oltre tale soglia è considerato guida. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
 
@@ -195,7 +195,7 @@ Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore
 
 ## Português
 
-Os widgets mostram a velocidade e o movimento. O aviso âmbar permanece visível durante 5 minutos após a última deteção de condução.
+As rodas giram durante a condução. As ondas de calor indicam condução nos últimos 5 minutos. Os widgets mostram a velocidade e o movimento. O aviso âmbar permanece visível durante 5 minutos após a última deteção de condução.
 
 Cada automóvel e localizador indica a velocidade GPS, o tipo de movimento e a condução atual e nos últimos 5 minutos. Até 6 km/h considera-se caminhada e acima disso condução. Reinicie o Home Assistant Core após atualizar a integração.
 

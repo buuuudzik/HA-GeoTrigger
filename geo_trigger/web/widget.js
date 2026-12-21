@@ -91,14 +91,41 @@ const paths = {
 const icon = (key) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[key] || ""}</svg>`;
 const zones = ["outside", "horizon", "near", "inside"];
+function vehicle(item) {
+  if (!item.driving && !item.drivingLast5Min) return "";
+  const wheel = x => `<g transform="translate(${x} 29)">
+    <circle r="5" fill="#143346" stroke="#fff" stroke-width="1"/>
+    <g class="rim" stroke="#e9f8ff" stroke-width="1.5" stroke-linecap="round">
+      <path d="M0 0V-3M0 0l2.6 1.5M0 0l-2.6 1.5"/>
+    </g></g>`;
+  return `<svg class="vehicle ${item.driving ? "rolling" : "warm"}" aria-hidden="true" viewBox="0 0 52 36">
+    ${item.driving ? "" : `<g fill="none" stroke="#c54a0c" stroke-width="2.2" stroke-linecap="round">
+      <path d="M33 16q-2-2 0-4t0-4"/><path d="M39 15q-2-2 0-5t0-5"/><path d="M45 16q-2-2 0-4t0-4"/>
+    </g>`}
+    <path fill="#143346" d="M2 27v-6q0-3 4-3l5-6q1-2 5-2h10q4 0 6 3l6 6 8 1q4 1 4 5v4H2Z"/>
+    <path fill="#d4f4fa" d="M9 18l5-5h6v5Zm14 0v-5h5l6 5Z"/>
+    <path stroke="#ff7257" stroke-width="3" d="M2 22h4"/><path stroke="#ffdb75" stroke-width="3" d="M45 23h5"/>
+    ${wheel(12)}${wheel(39)}
+  </svg>`;
+}
 const motionStyle = `
 .movement{display:flex;flex-wrap:wrap;gap:7px 10px;margin-top:10px;font:550 12px/1.4 system-ui,sans-serif}
 .movement span{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 9px;border-radius:9px;color:var(--secondary-text-color,#536b7a);background:var(--secondary-background-color,#edf3f6)}
 .movement svg{width:16px;height:16px;flex:none}
+.marker svg.vehicle{width:48px;height:34px}
+.movement svg.vehicle{width:35px;height:25px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes heat{from{transform:translateY(1px);opacity:.65}to{transform:translateY(-3px);opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  .rolling .rim{transform-origin:0 0;animation:spin 1.05s linear infinite}
+  .warm g:first-child path{animation:heat .85s ease-in-out infinite alternate}
+  .warm g:first-child path:nth-child(2){animation-delay:-.55s}
+  .warm g:first-child path:nth-child(3){animation-delay:-1.1s}
+}
 .movement .moving{background:#d9f5eb;color:#08634c}
 .movement .recent{background:#ffedc2;color:#784100;font-weight:700}
 `;
-function movement(item, label, language) {
+function movement(item, label, language, hasMarker = false) {
   if (typeof item.drivingLast5Min !== "boolean") return "";
   const moving = item.driving || item.motion === "walking";
   const speed = Number.isFinite(item.speed)
@@ -106,7 +133,7 @@ function movement(item, label, language) {
       " · " + item.speed.toLocaleString(language, {maximumFractionDigits: 2}) + " km/h"
     : label("noSpeed");
   return `<div class="movement">
-    <span class="${moving ? "moving" : ""}">${icon("speed")}${speed}</span>
+    <span class="${moving ? "moving" : ""}">${(!hasMarker && vehicle(item)) || icon("speed")}${speed}</span>
     <span class="${item.drivingLast5Min ? "recent" : ""}">${icon("history")}${label(item.drivingLast5Min ? "recentDrive" : "noRecentDrive")}</span>
   </div>`;
 }
@@ -157,8 +184,10 @@ function proximity(item, byPlace, label, language) {
   const chip = (symbol, text, tone = "", caption = "") =>
     `<span class="chip ${tone}" title="${caption}">${icon(symbol)}<span>${text}</span></span>`;
   const gear = item.gear || "—";
-  const marker = `<span class="marker" style="left:clamp(17px,${pos * 100}%,calc(100% - 17px))">
-    ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${icon(type)}</span>`;
+  const auto = vehicle(item);
+  const inset = auto ? "min(25px,50%)" : "min(17px,50%)";
+  const marker = `<span class="marker" style="left:clamp(${inset},${pos * 100}%,calc(100% - ${inset}))">
+    ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${auto || icon(type)}</span>`;
   const bands = zones
     .map(
       (key) =>
@@ -196,7 +225,7 @@ function proximity(item, byPlace, label, language) {
     </div>`
         : ""
     }
-    ${movement(item, label, language)}
+    ${movement(item, label, language, known)}
   </section>`;
 }
 
