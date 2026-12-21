@@ -102,6 +102,7 @@ section+section{padding-top:16px;margin-top:16px;border-top:1px solid var(--divi
 .status,.data{flex-wrap:wrap;gap:7px 10px}
 .distance{font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
 .chip{background:var(--secondary-background-color,#edf3f6);padding:4px 9px;border-radius:9px;font-size:12px;font-weight:550;min-width:0}
+.chip.muted>span,.chip.stable>span{color:var(--secondary-text-color,#626d75)}
 .chip svg{width:15px;height:15px}
 .approaching,.yes{background:#d9f5eb;color:#08634c}
 .departing{background:#ffead9;color:#984619}
@@ -133,7 +134,7 @@ function proximity(item, byPlace, label, language) {
     ? item.trend
     : "noTrend";
   const chip = (symbol, text, tone = "", caption = "") =>
-    `<span class="chip ${tone}" title="${caption}">${icon(symbol)}${text}</span>`;
+    `<span class="chip ${tone}" title="${caption}">${icon(symbol)}<span>${text}</span></span>`;
   const gear = item.gear || "—";
   const marker = `<span class="marker" style="left:clamp(17px,${pos * 100}%,calc(100% - 17px))">
     ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${icon(type)}</span>`;
@@ -168,8 +169,8 @@ function proximity(item, byPlace, label, language) {
     ${
       car
         ? `<div class="data">
-      ${chip("nav", dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "")}
-      ${chip("person", item.occupied == null ? label("presence") + " · —" : label(item.occupied ? "occupied" : "vacant"), item.occupied ? "yes" : "", label("presence"))}
+      ${chip("nav", dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "muted")}
+      ${chip("person", item.occupied == null ? label("presence") + " · —" : label(item.occupied ? "occupied" : "vacant"), item.occupied ? "yes" : item.occupied === false ? "muted" : "", label("presence"))}
       ${chip("gear", label("gear") + " · " + escape(gear))}
     </div>`
         : ""
