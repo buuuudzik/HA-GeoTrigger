@@ -69,7 +69,10 @@ export function validate(c) {
     typeof c.widgetsAdminOnly !== "boolean"
   )
     throw Error("GeoTrigger JSON");
-  c = { requestTimeoutMinutes: 15, ...normalize(c) };
+  c = { requestTimeoutMinutes: 15, gpsDays: 30, requestDays: 90, ...normalize(c) };
+  for (const key of ["gpsDays", "requestDays"])
+    if (!Number.isSafeInteger(c[key]) || c[key] < 1 || c[key] > 36500)
+      throw Error(key + " 1–36500");
   if (!Number.isSafeInteger(c.requestTimeoutMinutes) || c.requestTimeoutMinutes < 1)
     throw Error("requestTimeoutMinutes ≥ 1");
   const ids = new Set(),

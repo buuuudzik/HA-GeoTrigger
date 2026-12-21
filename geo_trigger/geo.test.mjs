@@ -136,7 +136,9 @@ test("tracker updates sustained requests and stores trip", async () => {
   );
   assert.match(calls[2][0], /sensor.tracker_gps_place_dom_open_request$/);
   assert.match(calls[4][0], /close_request$/);
-  const saved = createRuntime(options).panel().logs;
+  const restored = createRuntime(options);
+  const saved = restored.history().rows;
+  await restored.stop();
   assert.equal(saved[0].status, "active");
   assert.equal(saved.find((x) => x.action === "close").trail.length, 4);
   assert.equal(saved.filter((x) => x.status === "active").length, 3);
@@ -204,11 +206,11 @@ test("distant samples do not evict local commands, GPS loss resets sensors", asy
   send(52.001);
   for (let i = 0; i < 510; i++) send(52.02 + i / 10000);
   send(null);
+  const logs = runtime.history().rows;
   await runtime.stop();
-  const { logs } = runtime.panel();
   assert.equal(
     logs.filter((r) => r.zone === "outside" && r.reason === "sample").length,
-    500,
+    509,
   );
   assert.equal(logs.find((r) => r.action === "open").status, "active");
   assert.equal(
@@ -272,8 +274,8 @@ test("shared place holds open until the last departing car clears inside", async
   assert(
     !history.some(([k, v]) => k.endsWith("_close_request") && v === "true"),
   );
-  assert.deepEqual(r.panel().logs[0].holders, ["B"]);
-  assert.equal(r.panel().logs[0].status, "blocked");
+  assert.deepEqual(r.history().rows[0].holders, ["B"]);
+  assert.equal(r.history().rows[0].status, "blocked");
   await send(cars[1].position, gps(52.001));
   assert.equal(changes.get("sensor.place_dom_close_request"), "true");
   assert.equal(changes.get("sensor.place_dom_open_request"), "false");
@@ -502,7 +504,7 @@ test("arrival survives horizon and parking outside until exit, inside or loss of
   move(52.001);
   check("open");
   assert.equal(
-    r.panel().logs.filter((row) => row.reason === "arrival").length,
+    r.history().rows.filter((row) => row.reason === "arrival").length,
     1,
   );
   send(d.gear, { state: "p" });
@@ -511,7 +513,7 @@ test("arrival survives horizon and parking outside until exit, inside or loss of
   check("open");
   send(d.presence, { state: "off" });
   check("idle");
-  assert.equal(r.panel().logs[0].cleared, "open");
+  assert.equal(r.history().rows[0].cleared, "open");
   move(52.005);
   check("idle");
   move(52.02);
@@ -592,7 +594,7 @@ test("a missed entry cannot override another arrival or replay after release", a
   move(1, 52.001);
   move(0, 52.02);
   assert.equal(r.panel().groups[0].command, "open");
-  assert.equal(r.panel().logs[0].status, "blocked");
+  assert.equal(r.history().rows[0].status, "blocked");
   move(1, 52);
   assert.equal(r.panel().groups[0].command, "idle");
   move(0, 52.001);
@@ -647,7 +649,7 @@ test("open and close time out without new events, including across restart", asy
   check("open");
   tickMs(1);
   check("idle");
-  assert.equal(r.panel().logs[0].reason, "timeout");
+  assert.equal(r.history().rows[0].reason, "timeout");
   move(52.02);
   check("idle");
   move(52.001);
@@ -659,7 +661,7 @@ test("open and close time out without new events, including across restart", asy
   check("close");
   tickMs(1);
   check("idle");
-  assert.equal(r.panel().logs[0].cleared, "close");
+  assert.equal(r.history().rows[0].cleared, "close");
   await r.stop();
 });
 
@@ -688,6 +690,6 @@ test("each car has its own deadline while the shared gate remains open", async (
   assert.equal(r.panel().groups[0].command, "open");
   t.mock.timers.tick(60000);
   assert.equal(r.panel().groups[0].command, "idle");
-  assert.equal(r.panel().logs.some((row) => row.action === "close"), false);
+  assert.equal(r.history().rows.some((row) => row.action === "close"), false);
   await r.stop();
 });

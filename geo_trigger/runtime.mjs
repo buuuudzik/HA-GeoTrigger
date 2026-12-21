@@ -1,3 +1,4 @@
+import { openHistory } from "./history.mjs";
 import { readFileSync } from "node:fs";
 import { writeFile, rename } from "node:fs/promises";
 import {
@@ -26,7 +27,7 @@ export function createRuntime({
       language: "auto",
       widgetsAdminOnly: false,
     }),
-    logs = [],
+    legacy = [],
     states = new Map(),
     connected = false,
     home,
@@ -37,10 +38,10 @@ export function createRuntime({
     const data = JSON.parse(readFileSync(file, "utf8"));
     config = validate(data.config);
     native = data.native === true;
-    logs = data.logs;
+    legacy = data.logs ?? [];
     for (const [id, held] of data.holds || []) {
       // Older versions only recorded the activation time in the journey log.
-      held.startedAt ??= logs.find((r) =>
+      held.startedAt ??= legacy.find((r) =>
         r.id === id && r.action === held.action && r.status === "active"
       )?.time ?? Date.now();
       holds.set(id, held);
@@ -48,6 +49,14 @@ export function createRuntime({
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
+  const history = openHistory(file + ".sqlite", legacy, config);
+  const migrated = legacy.length > 0;
+  legacy = [];
+  const cleanup = setInterval(() => {
+    try { history.prune(config); }
+    catch (error) { console.error("History cleanup:", error.message); }
+  }, 3600000);
+  cleanup.unref();
   const trends = new Map(),
     proximity = new Map(),
     trails = new Map();
@@ -59,25 +68,23 @@ export function createRuntime({
   async function persist(c = config) {
     await writeFile(
       file + ".tmp",
-      JSON.stringify({ config: c, native, logs, holds: [...holds] }),
+      JSON.stringify({ config: c, native, holds: [...holds] }),
       {
         mode: 0o600,
       },
     );
     await rename(file + ".tmp", file);
   }
+  if (migrated) enqueue(() => persist());
   function log(row) {
-    logs.unshift({ time: Date.now(), ...row });
-    // Keep distant GPS traffic from evicting arrivals and local routes.
-    const distant = (r) => r.zone === "outside" && r.reason === "sample";
-    const group = distant(row);
-    if (logs.length > 500) {
-      let count = 0;
-      const excess = logs.findIndex(
-        (r) => distant(r) === group && ++count > 500,
-      );
-      if (excess >= 0) logs.splice(excess, 1);
+    row.time ??= Date.now();
+    try {
+      history.append(row);
+    } catch (error) {
+      // A failed history write must not interrupt active request processing.
+      console.error("History write:", error.message);
     }
+    if (!row.sensor) return row;
     if (!saveTimer) {
       saveTimer = setTimeout(() => {
         saveTimer = undefined;
@@ -85,7 +92,7 @@ export function createRuntime({
       }, 500);
       saveTimer.unref();
     }
-    return logs[0];
+    return row;
   }
   const places = () =>
     config.devices.flatMap((d) =>
@@ -188,6 +195,8 @@ export function createRuntime({
       } else if (row) {
         row.status = "error";
         row.detail = e.message;
+        try { history.update(row); }
+        catch (error) { console.error("History update:", error.message); }
       }
       log({ id: row?.id, name: row?.name, reason: "error", detail: e.message });
     });
@@ -413,15 +422,7 @@ export function createRuntime({
         prev.target === now.target
       )
         continue;
-      if (
-        result.reason === "sample" &&
-        key === d.position &&
-        now.zone === prev.zone &&
-        now.pos?.every((v, i) => v === prev.pos[i]) &&
-        logs.some((r) => r.id === id && time - r.time < 60000)
-      )
-        continue;
-      const row = log({
+      const row = {
         trend: trends.get(id),
         place: p,
         time,
@@ -431,8 +432,9 @@ export function createRuntime({
         ...now,
         ...result,
         ...(result.reason !== "sample" ? { trail } : {}),
-      });
+      };
       arbitrate(p, d, row);
+      log(row);
     }
     if (s) states.set(key, s);
     else states.delete(key);
@@ -484,6 +486,7 @@ export function createRuntime({
       return enqueue(async () => {
         await persist(c);
         config = c;
+        history.prune(config);
         log({ reason: "saved" });
         sync();
       });
@@ -496,10 +499,12 @@ export function createRuntime({
       notifyCore();
       await enqueue(() => persist());
     },
+    history: history.query,
+    historyPlaces: history.places,
     panel: () => ({
       groups: config.places.map(group),
       config,
-      logs,
+      historyBytes: history.bytes(),
       home,
       connected,
       entities: [...states.keys()].sort(),
@@ -524,9 +529,11 @@ export function createRuntime({
     async stop() {
       disconnect?.();
       clearTimeout(timer);
+      clearInterval(cleanup);
       clearTimeout(saveTimer);
       await enqueue(() => persist());
       versions.clear();
+      history.close();
     },
   };
 }

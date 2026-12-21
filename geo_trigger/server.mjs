@@ -149,6 +149,7 @@ export function createApp(
     const path = new URL(request.url, "http://localhost").pathname.slice(1);
     try {
       if (request.method === "GET") {
+        if (path === "api/history/places") return json(response, 200, runtime.historyPlaces());
         if (path === "api/status") return json(response, 200, runtime.panel());
         if (path === "api/widgets")
           return json(response, 200, {
@@ -169,6 +170,8 @@ export function createApp(
           return response.end(content);
         }
       }
+      if (request.method === "POST" && path === "api/history")
+        return json(response, 200, runtime.history(await body(request)));
       if (request.method === "PUT" && path === "api/config") {
         await runtime.configure(await body(request));
         return json(response, 200, runtime.panel());

@@ -1,6 +1,6 @@
 import { guide, hint } from "./help.js";
 import { languages, t, resolveLanguage } from "./locale.js";
-import { distinctReadings, dayRange, editRange, localMinute, latestVisit, slug, linked, prefix, validate } from "./rules.mjs";
+import { distinctReadings, dayRange, editRange, localMinute, slug, linked, prefix, validate } from "./rules.mjs";
 import "./widget.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -53,6 +53,8 @@ async function refresh() {
 async function save(c) {
   try {
     validate(c);
+    if ((c.gpsDays < data.config.gpsDays || c.requestDays < data.config.requestDays)
+        && !confirm(tr("shorterRetention"))) return;
     ++revision;
     data = await api("config", "PUT", c);
     dialog.close();
@@ -85,7 +87,17 @@ function render() {
   if (page === "help") return guide(main, data.config, lang, tr, esc);
   if (page === "places") return placesView();
   if (page === "settings") return settings();
-  if (page === "logs") return historyView();
+  if (page === "logs") {
+    const current = data;
+    main.textContent = tr("loading");
+    return api("history/places").then((places) => {
+      if (page !== "logs" || data !== current) return;
+      data.historyPlaces = places;
+      historyView();
+    }).catch((error) => {
+      if (page === "logs" && data === current) main.textContent = error.message;
+    });
+  }
   main.innerHTML =
     title(
       tr("devices"),
@@ -485,29 +497,17 @@ function historyView() {
   }
   activeMap?.remove();
   activeMap = null;
-  const names = new Map();
-  for (const r of data.logs) if (r.id) names.set(r.id, r.name);
+  const names = new Map(data.historyPlaces.map((r) => [r.place, r.name]));
   for (const d of data.config.devices)
     for (const p of linked(data.config, d))
       names.set(prefix(d, p), d.name + " · " + p.name);
+  if (!names.has(filters.place)) filters.place = "";
   if ((!filters.list || filters.range === "visit") && !filters.place)
-    filters.place =
-      data.logs.find((r) => r.pos && r.zone !== "outside")?.id ||
-      data.logs.find((r) => r.pos)?.id ||
-      names.keys().next().value ||
-      "";
-  const current = data.config.devices.flatMap((d) =>
-    linked(data.config, d).filter((p) => prefix(d, p) === filters.place),
-  )[0];
-  const visit =
-    filters.range === "visit"
-      ? latestVisit(data.logs, filters.place, current?.horizon)
-      : null;
+    filters.place = names.keys().next().value || "";
   if (filters.range === "today" || filters.range === "yesterday") {
     Object.assign(filters, dayRange(now, filters.range === "yesterday" ? -1 : 0));
   } else if (filters.range === "visit") {
-    filters.from = visit ? localMinute(visit.start) : "";
-    filters.to = visit ? localMinute(visit.end) : "";
+    filters.from = filters.to = "";
   }
   main.innerHTML =
     title(
@@ -517,7 +517,7 @@ function historyView() {
         button("list", "☷ " + tr("list"), filters.list ? "primary" : ""),
     ) +
     `<article class="journey"><details><summary>ⓘ ${hint(lang, "help")}</summary>${hint(lang, "history")}</details><div class="row">${presets.map((k) => button(k, tr(k), filters.range === k ? "primary" : "")).join("")}
- <small>${visit ? [visit.ongoing ? tr("ongoing") : "", visit.partial ? tr("partial") : ""].filter(Boolean).join(" · ") : ""}</small></div><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
+ <small id="visitInfo"></small></div><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
  ${["from", "to"].map((k) => `<div class="date-field">
    <label for="${k}">${tr(k)}</label>
    <div class="date-controls">
@@ -525,7 +525,7 @@ function historyView() {
      <input type="datetime-local" id="${k}">
      <button type="button" id="${k}-plus" aria-label="${tr(k)} · ${tr("nextDay")}" title="${tr("nextDay")}">+</button>
    </div></div>`).join("")}</div>
- <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><label><input id="unique" type="checkbox"> ${tr("unique")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div id="results"></div></article>`;
+ <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><label><input id="unique" type="checkbox"> ${tr("unique")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div class="row" id="pages"></div><div id="results"></div></article>`;
   for (const k of presets)
     $("#" + k).onclick = () => {
       filters.range = k;
@@ -586,42 +586,55 @@ function historyView() {
     historyView();
   };
   $("#reload").onclick = () => refresh().catch((e) => alert(e.message));
-  function draw() {
+  let generation = 0;
+  async function draw(offset = 0) {
+    const n = ++generation;
+    const out = $("#results");
     activeMap?.remove();
     activeMap = null;
+    out.textContent = tr("loading");
+    $("#pages").replaceChildren();
+    $("#count").textContent = "";
     const start =
       filters.range === "hour"
         ? hourAgo
         : filters.from
           ? new Date(filters.from).getTime()
-          : -Infinity;
+          : null;
     const end =
       filters.range === "hour"
         ? now
         : filters.to
           ? new Date(filters.to).getTime() + 59999
-          : Infinity;
-    const inRange = (r) =>
-      filters.range === "visit"
-        ? visit?.rows.has(r)
-        : r.time >= start && r.time <= end;
-    const inZone = (r) =>
-      !filters.local ||
-      (r.pos &&
-        (r.place?.horizon
-          ? r.zone !== "outside"
-          : current
-            ? r.meters <= current.horizon
-            : r.zone !== "outside"));
-    const records = data.logs.filter(
-      (r) => !filters.place || r.id === filters.place,
-    );
-    const ranged = records.filter(inRange);
-    const visible = filters.unique ? distinctReadings(ranged) : ranged;
-    const rows = visible.filter((r) => inZone(r) && (!only || r.sensor));
-    const selected = new Set(rows);
-    $("#count").textContent = rows.length + " / " + records.length;
-    const out = $("#results");
+          : null;
+    let result;
+    try {
+      result = await api("history", "POST", {
+        start, end, offset, only, place: filters.place, local: filters.local,
+        trip: filters.range === "visit", map: !filters.list,
+      });
+    } catch (error) {
+      if (n === generation) out.textContent = error.message;
+      return;
+    }
+    if (!out.isConnected || n !== generation) return;
+    const { rows: records, total, visit } = result;
+    if (visit) {
+      $("#from").value = filters.from = localMinute(visit.start);
+      $("#to").value = filters.to = localMinute(visit.end);
+      $("#visitInfo").textContent = [visit.ongoing ? tr("ongoing") : "",
+        visit.partial ? tr("partial") : ""].filter(Boolean).join(" · ");
+    }
+    const rows = filters.unique ? distinctReadings(records) : records;
+    const last = offset + records.length;
+    $("#count").textContent = rows.length + " / " + total;
+    if (offset || last < total) {
+      $("#pages").innerHTML = (offset ? button("newer", "← " + tr("newer")) : "") +
+        "<small>" + (offset + 1) + "–" + last + " / " + total + "</small>" +
+        (last < total ? button("older", tr("older") + " →") : "");
+      if (offset) $("#newer").onclick = () => draw(Math.max(0, offset - result.pageSize));
+      if (last < total) $("#older").onclick = () => draw(last);
+    }
     out.textContent = tr("empty");
     if (!rows.length) return;
     if (filters.list) {
@@ -637,36 +650,20 @@ function historyView() {
       });
       return;
     }
-    const events = [],
-      segments = [];
-    let segment = [];
-    for (const r of records.slice().reverse()) {
-      if (!inRange(r)) continue;
-      if (!r.pos || !inZone(r)) {
-        segment = [];
-        continue;
-      }
-      if (selected.has(r)) events.push(r);
-      if (
-        !segment.length ||
-        r.time - segment.at(-1).time > 900000 ||
-        r.reason === "unknown"
-      ) {
-        segment = [];
-        segments.push(segment);
-      }
-      segment.push(r);
-    }
+    const events = rows.slice().reverse();
     if (!events.length) return;
     out.innerHTML = `<div id="route" class="map"></div><div class="row legend"><span>● ${tr("inside")}</span><span>● ${tr("near")}</span><span>● ${tr("horizon")}</span></div><div id="track"></div><input id="cursor" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div class="row" id="commands"></div>`;
-    const p = events.at(-1).place || current;
+    if (result.markersOnly) $("#pages").append(tr("markersOnly"));
+    const p = events.at(-1).place || data.config.devices.flatMap((d) =>
+      linked(data.config, d).filter((place) => prefix(d, place) === filters.place),
+    )[0];
     const map = (activeMap = p
       ? mapView($("#route"), p).map
       : L.map("route", { zoomAnimation: false }));
     if (!p) tiles(map);
     const bounds = L.latLngBounds([]);
-    for (const part of segments) {
-      const line = part.map((r) => r.pos);
+    for (const event of events) bounds.extend(event.pos);
+    for (const line of result.segments) {
       line.forEach((pt) => bounds.extend(pt));
       L.polyline(line, { color: "#174c79", weight: 4, opacity: 0.8 }).addTo(
         map,
@@ -782,7 +779,11 @@ async function settings() {
   const c = structuredClone(data.config);
   main.innerHTML =
     title(tr("settings")) +
-    `<article><label>${tr("language")}<select id="lang">${["auto", ...languages].map((x) => "<option " + (x === c.language ? "selected" : "") + ">" + x + "</option>").join("")}</select></label><label>${tr("requestTimeout")}<input type="number" min="1" step="1" required id="requestTimeout" value="${c.requestTimeoutMinutes}"></label><label><input type="checkbox" id="admin" ${c.widgetsAdminOnly ? "checked" : ""}> ${tr("admin")}</label>${button("apply", tr("save"), "primary")}</article>
+    `<article><label>${tr("language")}<select id="lang">${["auto", ...languages].map((x) => "<option " + (x === c.language ? "selected" : "") + ">" + x + "</option>").join("")}</select></label><label>${tr("requestTimeout")}<input type="number" min="1" step="1" required id="requestTimeout" value="${c.requestTimeoutMinutes}"></label><h3>${tr("logs")}</h3>
+ <div class="grid">${["gpsDays", "requestDays"].map(key => `<label>${tr(key)}<input type="number" min="1" max="36500" step="1" required id="${key}" value="${c[key]}"></label>`).join("")}</div>
+ <p>${tr("historySize")} · ${(data.historyBytes / 1048576).toLocaleString(lang, {maximumFractionDigits: 2})} MiB</p>
+ <small>${tr("retentionHint")}</small>
+ <label><input type="checkbox" id="admin" ${c.widgetsAdminOnly ? "checked" : ""}> ${tr("admin")}</label>${button("apply", tr("save"), "primary")}</article>
  <article><h3>${tr("backup")}</h3><p>${hint(lang, "backup")}</p><a download="GeoTrigger.json" href="data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(c, null, 2))}">↓ JSON</a><label class="drop">↑ ${tr("restore")}<input type="file" accept=".json"></label></article>
  <article><h3>Home Assistant · GeoTrigger</h3><p id="versions"></p>${button("install", tr("install"))}<p>${tr("registryHelp")}</p></article><article><h3>Dashboard</h3><geo-trigger></geo-trigger><code>/local/geo_trigger/geo-trigger.js</code><code>type: custom:geo-trigger</code><code>type: custom:geo-trigger-zone<br>zone: Dom</code></article><a target="_blank" rel="noopener" href="https://buymeacoffee.com/buuuudzik">☕ Buy me a coffee</a>`;
   $("#apply").onclick = () =>
@@ -790,6 +791,8 @@ async function settings() {
       ...c,
       language: $("#lang").value,
       requestTimeoutMinutes: $("#requestTimeout").valueAsNumber,
+      gpsDays: $("#gpsDays").valueAsNumber,
+      requestDays: $("#requestDays").valueAsNumber,
       widgetsAdminOnly: $("#admin").checked,
     });
   async function restore(file) {

@@ -10,6 +10,14 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  gpsDays: "GPS history (days)|Historia GPS (dni)|GPS-Verlauf (Tage)|Historial GPS (días)|Historique GPS (jours)|Cronologia GPS (giorni)|Histórico GPS (dias)",
+  requestDays: "Request history (days)|Historia żądań (dni)|Anfragen (Tage)|Solicitudes (días)|Demandes (jours)|Richieste (giorni)|Pedidos (dias)",
+  markersOnly: "Over 10,000 fixes. Narrow the date range to see the route.|Ponad 10 000 odczytów. Zawęź zakres dat, aby zobaczyć linię trasy.|Über 10.000 Punkte. Zeitraum für die Route verkürzen.|Más de 10 000 puntos. Acorta el intervalo para ver la ruta.|Plus de 10 000 points. Réduisez la période pour voir le trajet.|Oltre 10.000 punti. Riduci il periodo per vedere il percorso.|Mais de 10 000 pontos. Reduza o intervalo para ver o percurso.",
+  historySize: "SQLite database size|Rozmiar bazy SQLite|Größe der SQLite-Datenbank|Tamaño de la base SQLite|Taille de la base SQLite|Dimensione database SQLite|Tamanho da base SQLite",
+  retentionHint: "Older requests lose GPS data after the GPS retention period.|Po upływie okresu przechowywania GPS z żądań usuwane są również współrzędne i ślad trasy.|Nach der GPS-Frist werden GPS-Daten auch aus Anfragen entfernt.|Al vencer el plazo GPS se eliminan también los datos GPS de las solicitudes.|À expiration du délai GPS, les données GPS des demandes sont aussi supprimées.|Alla scadenza del periodo GPS vengono eliminati anche i dati GPS delle richieste.|No fim do prazo GPS, os dados GPS dos pedidos também são apagados.",
+  shorterRetention: "Shortening retention permanently deletes older data. Continue?|Skrócenie okresu przechowywania trwale usunie starsze dane. Kontynuować?|Eine kürzere Aufbewahrung löscht ältere Daten dauerhaft. Fortfahren?|Reducir el plazo borra los datos antiguos para siempre. ¿Continuar?|Réduire la durée supprime définitivement les anciennes données. Continuer ?|Ridurre il periodo elimina definitivamente i dati più vecchi. Continuare?|Reduzir o prazo elimina permanentemente os dados antigos. Continuar?",
+  newer: "Newer|Nowsze|Neuere|Más recientes|Plus récents|Più recenti|Mais recentes",
+  older: "Older|Starsze|Ältere|Más antiguos|Plus anciens|Meno recenti|Mais antigos",
   hour: "Last hour|Ostatnia godzina|Letzte Stunde|Última hora|Dernière heure|Ultima ora|Última hora",
   unique: "Hide duplicates|Ukryj duplikaty|Duplikate ausblenden|Ocultar duplicados|Masquer les doublons|Nascondi duplicati|Ocultar duplicados",
   yesterday: "Yesterday|Wczoraj|Gestern|Ayer|Hier|Ieri|Ontem",
