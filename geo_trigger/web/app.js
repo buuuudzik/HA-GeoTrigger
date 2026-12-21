@@ -1,3 +1,4 @@
+import { customSelect } from "./select.js";
 import { guide, hint } from "./help.js";
 import { languages, t, resolveLanguage } from "./locale.js";
 import { distinctReadings, dayRange, editRange, localMinute, slug, linked, prefix, validate } from "./rules.mjs";
@@ -517,7 +518,7 @@ function historyView() {
         button("list", "☷ " + tr("list"), filters.list ? "primary" : ""),
     ) +
     `<article class="journey"><details><summary>ⓘ ${hint(lang, "help")}</summary>${hint(lang, "history")}</details><div class="row">${presets.map((k) => button(k, tr(k), filters.range === k ? "primary" : "")).join("")}
- <small id="visitInfo"></small></div><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
+ <small id="visitInfo"></small></div><div class="grid"><div class="place-field"><label for="place">${tr("place")}</label><select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></div>
  ${["from", "to"].map((k) => `<div class="date-field">
    <label for="${k}">${tr(k)}</label>
    <div class="date-controls">
@@ -525,7 +526,7 @@ function historyView() {
      <input type="datetime-local" id="${k}">
      <button type="button" id="${k}-plus" aria-label="${tr(k)} · ${tr("nextDay")}" title="${tr("nextDay")}">+</button>
    </div></div>`).join("")}</div>
- <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><label><input id="unique" type="checkbox"> ${tr("unique")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div class="row" id="pages"></div><div id="results"></div></article>`;
+ <div class="row filter-actions"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><label><input id="unique" type="checkbox"> ${tr("unique")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div class="row" id="pages"></div><div id="results"></div></article>`;
   for (const k of presets)
     $("#" + k).onclick = () => {
       filters.range = k;
@@ -533,6 +534,7 @@ function historyView() {
       historyView();
     };
   $("#place").value = filters.place;
+  customSelect($("#place"));
   $("#place").onchange = (event) => {
     filters.place = event.target.value;
     historyView();
@@ -779,13 +781,14 @@ async function settings() {
   const c = structuredClone(data.config);
   main.innerHTML =
     title(tr("settings")) +
-    `<article><label>${tr("language")}<select id="lang">${["auto", ...languages].map((x) => "<option " + (x === c.language ? "selected" : "") + ">" + x + "</option>").join("")}</select></label><label>${tr("requestTimeout")}<input type="number" min="1" step="1" required id="requestTimeout" value="${c.requestTimeoutMinutes}"></label><h3>${tr("logs")}</h3>
+    `<article><label for="lang">${tr("language")}</label><select id="lang">${["auto", ...languages].map((x) => "<option " + (x === c.language ? "selected" : "") + ">" + x + "</option>").join("")}</select><label>${tr("requestTimeout")}<input type="number" min="1" step="1" required id="requestTimeout" value="${c.requestTimeoutMinutes}"></label><h3>${tr("logs")}</h3>
  <div class="grid">${["gpsDays", "requestDays"].map(key => `<label>${tr(key)}<input type="number" min="1" max="36500" step="1" required id="${key}" value="${c[key]}"></label>`).join("")}</div>
  <p>${tr("historySize")} · ${(data.historyBytes / 1048576).toLocaleString(lang, {maximumFractionDigits: 2})} MiB</p>
  <small>${tr("retentionHint")}</small>
  <label><input type="checkbox" id="admin" ${c.widgetsAdminOnly ? "checked" : ""}> ${tr("admin")}</label>${button("apply", tr("save"), "primary")}</article>
  <article><h3>${tr("backup")}</h3><p>${hint(lang, "backup")}</p><a download="GeoTrigger.json" href="data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(c, null, 2))}">↓ JSON</a><label class="drop">↑ ${tr("restore")}<input type="file" accept=".json"></label></article>
  <article><h3>Home Assistant · GeoTrigger</h3><p id="versions"></p>${button("install", tr("install"))}<p>${tr("registryHelp")}</p></article><article><h3>Dashboard</h3><geo-trigger></geo-trigger><code>/local/geo_trigger/geo-trigger.js</code><code>type: custom:geo-trigger</code><code>type: custom:geo-trigger-zone<br>zone: Dom</code></article><a target="_blank" rel="noopener" href="https://buymeacoffee.com/buuuudzik">☕ Buy me a coffee</a>`;
+  customSelect($("#lang"));
   $("#apply").onclick = () =>
     save({
       ...c,

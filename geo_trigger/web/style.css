@@ -183,7 +183,7 @@ input[type="range"] {
 }
 #route {
   height: clamp(320px, 47vh, 650px);
-  margin-top: 14px;
+  margin-top: 0;
 }
 .legend {
   font-size: 13px;
@@ -230,26 +230,113 @@ input[type="range"] {
   padding: 0;
   margin: 0;
 }
-.journey .grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 284px), 1fr));
+.journey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  container-type: inline-size;
 }
+.journey > details, .journey label { margin: 0; }
+#pages:empty, #visitInfo:empty, select[hidden] { display: none; }
+.journey .grid {
+  grid-template-columns: minmax(200px, 1fr) repeat(2, minmax(300px, 1.15fr));
+  gap: 16px 20px;
+}
+.journey .grid label { margin-bottom: 7px; }
+.journey .grid > * { min-width: 0; }
 .date-controls {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 36px;
-  gap: 4px;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  gap: 6px;
 }
-.date-controls button {
-  padding: 0;
-  font-size: 19px;
-}
-.date-controls input[type="datetime-local"] {
+.date-controls button { padding: 0; font-size: 19px; }
+.date-controls input[type="datetime-local"], .journey select, .choice {
   margin: 0;
   min-width: 0;
-  padding: 9px 5px;
+  height: 44px;
+  font-size: 14px;
+  color: #102e40;
+}
+.date-controls input[type="datetime-local"] { padding: 8px; }
+.filter-actions {
+  gap: 12px 20px;
+  border-top: 1px solid #e1eaef;
+  padding-top: 16px;
+}
+.filter-actions label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.filter-actions input { margin: 0; width: 16px; height: 16px; }
+#count { flex: 1 0 auto; white-space: nowrap; }
+#reset { margin-left: auto; }
+.choice {
+  position: relative;
+  width: 100%;
+  display: block;
+  background: white;
+  border-color: #cbd9df;
+  text-align: left;
+  padding-right: 38px;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.choice::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  top: 15px;
+  width: 8px;
+  height: 8px;
+  border: solid #087667;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.choice[aria-expanded="true"]::after { transform: translateY(4px) rotate(225deg); }
+.choice:hover, .choice[aria-expanded="true"] {
+  background: #f6fbfa;
+  color: #102e40;
+  border-color: #087667;
+}
+.choice:focus-visible, .journey :focus-visible { outline: 2px solid #087667; outline-offset: 2px; }
+.choices {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid #cbd9df;
+  border-radius: 12px;
+  color: #102e40;
+  box-shadow: 0 10px 28px #102e4026;
+  overflow: auto;
+  overscroll-behavior: contain;
   font-size: 14px;
 }
-.journey .grid label {
-  min-width: 0;
+.choices [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.choices [aria-selected="true"] { color: #07634e; font-weight: 600; background: #e4f3ef; }
+.choices [aria-selected="true"]::after { content: "✓"; }
+.choices .highlight, .choices [role="option"]:hover { box-shadow: inset 0 0 0 1px #087667; }
+@container (max-width: 855px) {
+  .journey .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .place-field { grid-column: 1 / -1; }
+}
+@container (max-width: 630px) {
+  .journey .grid { grid-template-columns: minmax(0, 1fr); }
+  .filter-actions { gap: 14px; }
+}
+@container (max-width: 310px) {
+  .date-controls { grid-template-columns: 32px minmax(0, 1fr) 32px; gap: 4px; }
+  .date-controls input[type="datetime-local"] { padding: 3px; font-size: 13px; }
+  #reset { width: 100%; }
 }
 label small {
   display: block;

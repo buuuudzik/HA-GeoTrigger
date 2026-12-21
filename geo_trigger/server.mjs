@@ -127,6 +127,7 @@ const staticFiles = new Map([
   ["leaflet.css", ["leaflet.css", "text/css"]],
   ["", ["index.html", "text/html"]],
   ["index.html", ["index.html", "text/html"]],
+  ["select.js", ["select.js", "text/javascript"]],
   ["app.js", ["app.js", "text/javascript"]],
   ["help.js", ["help.js", "text/javascript"]],
   ["locale.js", ["locale.js", "text/javascript"]],
