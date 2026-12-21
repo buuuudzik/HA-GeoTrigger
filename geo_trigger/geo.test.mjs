@@ -723,6 +723,9 @@ test("cards report proximity, navigation, gear and occupancy without raw coordin
   send(tracker.position, {state:"Example Street", attributes:{location:"52.001, 21"}});
   assert.equal(r.panel().statuses[1].meters, 111);
   assert.equal(r.widgetView().statuses[1].value, "near");
+  send(tracker.position, {state:"Example Street", attributes:{Location:"52.0001, 21"}});
+  assert.equal(r.widgetView().statuses[1].value, "inside");
+  assert.equal(r.panel().statuses[1].meters, 11);
   assert.ok(!("gear" in tag) && !("navigation" in tag));
   assert.equal(r.panel().statuses[0].deviceId,"car_lodz_1");
   for (const key of ["pos","target","latitude","longitude","center","trail"])
@@ -804,4 +807,17 @@ test("geocoded location accepts coordinate pairs and rejects invalid GPS", () =>
     assert.equal(point(geo(bad)), null);
   assert.equal(point({ ...geo([52, 21]), state: "unavailable" }), null);
   assert.deepEqual(point({ attributes: { latitude: 0, longitude: 0, location: [52, 21] } }), [0, 0]);
+});
+
+test("iPhone geocoded Location accepts arrays and text with line breaks", () => {
+  const fix = (Location) => ({
+    entity_id: "sensor.iphone_geocoded_location",
+    state: "Example Street",
+    attributes: { Location },
+  });
+  const coords = [52.12345678901234, 21.12345678901234];
+  assert.deepEqual(point(fix(coords)), coords);
+  assert.deepEqual(point(fix(coords.join(",\n "))), coords);
+  assert.equal(point(fix("N/A")), null);
+  assert.equal(point(fix([91, 21])), null);
 });

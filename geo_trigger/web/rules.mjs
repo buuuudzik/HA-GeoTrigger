@@ -20,7 +20,7 @@ export function point(s) {
   const xy = [s.attributes?.latitude, s.attributes?.longitude];
   if (valid(xy)) return xy;
   // Companion App geocoded sensors store the address in state and GPS in location.
-  const location = s.attributes?.location;
+  const location = s.attributes?.location ?? s.attributes?.Location;
   const pair = typeof location === "string" ? location.split(",") : location;
   if (!Array.isArray(pair) || pair.length !== 2) return null;
   const coords = pair.map((v) =>
