@@ -12,6 +12,12 @@ export const resolveLanguage = (s) =>
 const words = {
   far: "Far|Daleko|Fern|Lejos|Loin|Lontano|Longe",
   closeBy: "Near|Blisko|Nah|Cerca|Proche|Vicino|Perto",
+  driving: "Driving|Jedzie|Fährt|En marcha|En route|In marcia|Em viagem",
+  walking: "Walking pace|Tempo piesze|Schritttempo|A paso de peatón|Au pas|A passo d’uomo|A passo",
+  stationary: "Stopped|Postój|Stillstand|Detenido|À l’arrêt|Fermo|Parado",
+  noSpeed: "Speed unavailable|Brak danych o prędkości|Keine Geschwindigkeitsdaten|Velocidad no disponible|Vitesse indisponible|Velocità non disponibile|Velocidade indisponível",
+  recentDrive: "Driving detected in the last 5 min|Wykryto jazdę w ostatnich 5 min|Fahrt in den letzten 5 Min. erkannt|Conducción en los últimos 5 min|Conduite détectée ces 5 dernières min|Guida rilevata negli ultimi 5 min|Condução nos últimos 5 min",
+  noRecentDrive: "No driving detected in the last 5 min|Nie wykryto jazdy w ostatnich 5 min|Keine Fahrt in den letzten 5 Min. erkannt|Sin conducción en los últimos 5 min|Aucune conduite détectée ces 5 dernières min|Nessuna guida rilevata negli ultimi 5 min|Sem condução nos últimos 5 min",
   occupied: "Occupied|Ktoś w aucie|Besetzt|Ocupado|Occupé|Occupata|Ocupado",
   vacant: "Empty|Puste auto|Leer|Vacío|Vide|Vuota|Vazio",
   elsewhere: "Other destination|Inny cel|Anderes Ziel|Otro destino|Autre destination|Altra destinazione|Outro destino",

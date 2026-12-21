@@ -109,6 +109,7 @@ export function createRuntime({
     );
   function widgetStatuses() {
     return config.devices.flatMap((d) => {
+      const movement = connected ? motion.reading(d.position) : {};
       const links = linked(config, d);
       const state = connected && d.destination ? states.get(d.destination) : null;
       const inactive = ["off", "idle", "none", "inactive"].includes(state?.state?.toLowerCase());
@@ -141,6 +142,7 @@ export function createRuntime({
             gear: !d.gear ? undefined : !gear || ["unknown","unavailable"].includes(gear)
               ? null : ({park:"P",drive:"D",reverse:"R",neutral:"N"})[gear] ?? (/^[pdrnbs][0-9]?$/.test(gear) ? gear.toUpperCase() : null),
           } : {}),
+          ...movement,
           entities: sources(d),
         };
       });
@@ -552,7 +554,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.7.0" &&
+          (await ha.call("geo_trigger/status")).version === "0.7.1" &&
           consumers.size > 0
         );
       } catch {

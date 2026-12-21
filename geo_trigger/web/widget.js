@@ -81,6 +81,8 @@ const paths = {
     '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   nav: '<path d="m3 10 18-7-7 18-2-9-9-2Z"/>',
   person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/>',
+  speed: '<path d="M3 18a10 10 0 1 1 18 0H3Zm9-4 5-6"/><circle cx="12" cy="14" r="1"/>',
+  history: '<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2"/>',
   gear: '<path d="M5 4v16M12 4v16M19 4v8H5"/>',
   approaching: '<path d="M3 12h16m-6-6 6 6-6 6M22 5v14"/>',
   departing: '<path d="M3 12h16M9 6l-6 6 6 6M22 5v14"/>',
@@ -89,6 +91,25 @@ const paths = {
 const icon = (key) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[key] || ""}</svg>`;
 const zones = ["outside", "horizon", "near", "inside"];
+const motionStyle = `
+.movement{display:flex;flex-wrap:wrap;gap:7px 10px;margin-top:10px;font:550 12px/1.4 system-ui,sans-serif}
+.movement span{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 9px;border-radius:9px;color:var(--secondary-text-color,#536b7a);background:var(--secondary-background-color,#edf3f6)}
+.movement svg{width:16px;height:16px;flex:none}
+.movement .moving{background:#d9f5eb;color:#08634c}
+.movement .recent{background:#ffedc2;color:#784100;font-weight:700}
+`;
+function movement(item, label, language) {
+  if (typeof item.drivingLast5Min !== "boolean") return "";
+  const moving = item.driving || item.motion === "walking";
+  const speed = Number.isFinite(item.speed)
+    ? label(item.driving ? "driving" : item.motion === "walking" ? "walking" : "stationary") +
+      " · " + item.speed.toLocaleString(language, {maximumFractionDigits: 2}) + " km/h"
+    : label("noSpeed");
+  return `<div class="movement">
+    <span class="${moving ? "moving" : ""}">${icon("speed")}${speed}</span>
+    <span class="${item.drivingLast5Min ? "recent" : ""}">${icon("history")}${label(item.drivingLast5Min ? "recentDrive" : "noRecentDrive")}</span>
+  </div>`;
+}
 const proximityStyle = `
 :host{display:block;color:var(--primary-text-color,#153343);font:14px/1.4 system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -175,6 +196,7 @@ function proximity(item, byPlace, label, language) {
     </div>`
         : ""
     }
+    ${movement(item, label, language)}
   </section>`;
 }
 
@@ -301,7 +323,7 @@ class GeoCard extends HTMLElement {
       const heading = this.hasAttribute("embedded")
         ? ""
         : `<h2>${icon(byPlace || rows[0]?.kind !== "car" ? "tracker" : "car")}${escape(title)}</h2>`;
-      this.shadowRoot.innerHTML = `<style>${proximityStyle}</style><ha-card>${heading}<div role="status">
+      this.shadowRoot.innerHTML = `<style>${proximityStyle}${motionStyle}</style><ha-card>${heading}<div role="status">
         ${problem ? label(problem) : rows.map((item) => proximity(item, byPlace, label, language)).join("")}
       </div></ha-card>`;
       return;
@@ -317,13 +339,14 @@ class GeoCard extends HTMLElement {
          rows
            .map(
              (item) =>
-               `<section><span>${escape(item.name)}</span><strong>${escape(format(language, item.value))}</strong></section>`,
+               `<section><div class="summary"><span>${escape(item.name)}</span><strong>${escape(format(language, item.value))}</strong></div>${movement(item, label, language)}</section>`,
            )
            .join("") || `<p>${label("empty")}</p>`
        }`;
     this.shadowRoot.innerHTML = `<style>:host{display:block;color:var(--primary-text-color,#202931)}
       ha-card{display:block;padding:14px}h2{font-size:1.04rem;margin:0 0 8px}p{margin:4px 0}
-      section{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere;border-top:1px solid var(--divider-color,#dce1e4);padding:7px 0}
+      ${motionStyle}
+      .summary{display:flex;justify-content:space-between;gap:8px}section{overflow-wrap:anywhere;border-top:1px solid var(--divider-color,#dce1e4);padding:7px 0}
       strong{font-variant-numeric:tabular-nums;text-align:end}</style>
       <ha-card><h2>${escape(title)}</h2><div role="status">${contents}</div></ha-card>`;
   }

@@ -772,9 +772,15 @@ test("GPS motion threshold, accuracy, stop, signal loss and five minute expiry",
   assert.equal(rows.driving,"off");
   move(150);
   assert.equal(rows.speed,12);
+  const card = () => runtime.widgetView().statuses[0];
+  assert.equal(card().speed, 12);
+  assert.equal(card().motion, "driving");
+  assert.equal(card().driving, true);
   assert.equal(rows.driving,"on");
   move(151);
   assert.equal(rows.motion,"stationary");
+  assert.equal(card().driving, false);
+  assert.equal(card().drivingLast5Min, true);
   assert.equal(rows.driving_last_5_min,"on");
   t.mock.timers.tick(120000);
   assert.equal(rows.driving,"unavailable");
@@ -786,6 +792,7 @@ test("GPS motion threshold, accuracy, stop, signal loss and five minute expiry",
   assert.equal(rows.driving_last_5_min,"on");
   t.mock.timers.tick(1);
   assert.equal(rows.driving_last_5_min,"off");
+  assert.equal(restored.widgetView().statuses[0].drivingLast5Min, false);
   await restored.stop();
 });
 

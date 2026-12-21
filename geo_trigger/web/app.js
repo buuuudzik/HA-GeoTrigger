@@ -834,12 +834,13 @@ zone: ${esc(JSON.stringify(p.name))}</pre>`).join("")}</div>
   $(".drop input").onchange = (e) => restore(e.target.files[0]);
   const example = { device: "Tesla", deviceId:"car_tesla", kind:"car", zone:"Dom",
     value:"near", meters:130, progress:0.6, trend:"approaching", gear:"D",
+    speed:32.5, motion:"driving", driving:true, drivingLast5Min:true,
     navigation:"matched", destinationName:"Dom", occupied:true };
   for (const [tag, config] of [["geo-trigger-device", {device:"Tesla"}], ["geo-trigger-zone", {zone:"Dom"}]]) {
     const card = $(tag);
     card.setConfig({...config, title:"Demo · " + (config.zone ?? config.device)});
     card.showDemo({connected:true, statuses:[example, {device:"GPS", deviceId:"tracker_gps",
-      kind:"tracker",zone:"Dom",value:"inside",meters:12,progress:0.8,trend:"stable"}]},lang);
+      kind:"tracker",speed:0,motion:"stationary",driving:false,drivingLast5Min:true,zone:"Dom",value:"inside",meters:12,progress:0.8,trend:"stable"}]},lang);
   }
   async function check(method) {
     try {

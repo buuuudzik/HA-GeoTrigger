@@ -1,4 +1,4 @@
-# GeoTrigger 0.7.0
+# GeoTrigger 0.7.1
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -9,6 +9,8 @@ Open **Guide** for entity IDs and a logbook automation tailored to the selected 
 Add the repository, install GeoTrigger and open **Places**. Name a place, click the map and set the three radii in metres. In **Devices**, add a car or GPS tracker, select a position entity with numeric `latitude` and `longitude` attributes or a `location` pair (latitude, longitude) and check one or more places. Cars can use a destination with the same attributes, an occupancy sensor and a gear sensor. Enable D/P and destination checks separately for each link.
 
 ## GPS motion in 0.7.0
+
+Since 0.7.1, dashboard cards and in-app previews show speed and movement. An amber badge stays visible for five minutes after the last driving detection, even when stopped or missing GPS.
 
 Update the integration and restart Home Assistant Core. Each device gets one set of entities across all places. Replace `car_tesla` with the device prefix, for example `tracker_gps`.
 
@@ -94,6 +96,8 @@ zone: Dom
 
 ## Polski
 
+Widżety pokazują prędkość i rodzaj ruchu. Bursztynowa etykieta pozostaje widoczna przez 5 minut od ostatniego wykrycia jazdy, również po zatrzymaniu lub utracie GPS.
+
 Każdy samochód i lokalizator ma encje prędkości GPS, rodzaju ruchu, bieżącej jazdy oraz jazdy w ostatnich 5 minutach. Ruch do 6 km/h włącznie uznajemy za pieszy, szybszy za jazdę. Po 2 minutach bez pomiaru bieżące wskazania są niedostępne. Po aktualizacji integracji uruchom ponownie Home Assistant Core.
 
 W **Ustawieniach** ustawisz limit czasu żądań otwarcia i zamknięcia w pełnych minutach (domyślnie 15, minimum 1). Każde żądanie wygasa osobno, bez wysyłania przeciwnej komendy. Aktualizacje GPS i restart dodatku nie zerują licznika. Zmiana limitu obejmuje też aktywne żądania.
@@ -135,6 +139,8 @@ Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu
 
 ## Deutsch
 
+Widgets zeigen Geschwindigkeit und Bewegung. Ein gelber Hinweis bleibt nach der letzten erkannten Fahrt 5 Minuten sichtbar.
+
 Jedes Auto und jeder Tracker meldet GPS-Geschwindigkeit, Bewegungsart, aktuelle Fahrt und Fahrten in den letzten 5 Minuten. Bis 6 km/h gilt Bewegung als Gehen, darüber als Fahren. Nach dem Integrationsupdate Home Assistant Core neu starten.
 
 Unter Einstellungen → Dashboard stehen YAML-Beispiele für Geräte und Orte. Die Karten zeigen Entfernung, Richtung, Ziel, Belegung und Gang. Nach dem Update der Integration Home Assistant Core neu starten.
@@ -146,6 +152,8 @@ Integration in der App installieren und Core neu starten. Ohne YAML GeoTrigger u
 Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen `latitude` und `longitude` oder `location` und einen benannten Ort. Klicke auf die Karte und speichere drei Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und D/P im Innenkreis optional. Orte separat erstellen und Geräte zuordnen. Öffnen hat Vorrang. Den gemeinsamen Sensor von "false" auf "true" auslösen. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
 
 ## Español
+
+Los widgets muestran velocidad y movimiento. El aviso ámbar se mantiene 5 minutos desde la última detección de conducción.
 
 Cada coche y localizador indica velocidad GPS, tipo de movimiento, circulación actual y durante los últimos 5 minutos. Hasta 6 km/h se considera marcha a pie y por encima se considera conducción. Reinicia Home Assistant Core tras actualizar la integración.
 
@@ -159,6 +167,8 @@ Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, p
 
 ## Français
 
+Les widgets affichent la vitesse et le mouvement. Le badge orange reste visible 5 minutes après la dernière détection de conduite.
+
 Chaque voiture et traceur indique la vitesse GPS, le type de mouvement, la conduite actuelle et celle des 5 dernières minutes. Jusqu’à 6 km/h le mouvement correspond à la marche, au-delà à la conduite. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
 
 Les réglages du Dashboard proposent des exemples YAML par appareil et par lieu. Les cartes indiquent distance, direction, destination, présence et rapport. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
@@ -171,6 +181,8 @@ Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou bal
 
 ## Italiano
 
+I widget mostrano velocità e movimento. L’avviso ambra resta visibile per 5 minuti dopo l’ultimo rilevamento di guida.
+
 Ogni auto e localizzatore indica velocità GPS, tipo di movimento, guida attuale e negli ultimi 5 minuti. Fino a 6 km/h il movimento è considerato camminata, oltre tale soglia è considerato guida. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
 
 In Impostazioni → Dashboard trovi esempi YAML per dispositivo e luogo. Le schede mostrano distanza, direzione, destinazione, presenza e marcia. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
@@ -182,6 +194,8 @@ Installa l’integrazione nell’app e riavvia Core. Senza YAML aggiungi GeoTrig
 Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi `latitude` e `longitude` o `location` e un luogo con nome. Clicca sulla mappa e salva i tre raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e D/P all’interno. Crea luoghi e associa i dispositivi. L’apertura ha priorità. Usa il passaggio da "false" a "true" del sensore condiviso. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
 
 ## Português
+
+Os widgets mostram a velocidade e o movimento. O aviso âmbar permanece visível durante 5 minutos após a última deteção de condução.
 
 Cada automóvel e localizador indica a velocidade GPS, o tipo de movimento e a condução atual e nos últimos 5 minutos. Até 6 km/h considera-se caminhada e acima disso condução. Reinicie o Home Assistant Core após atualizar a integração.
 

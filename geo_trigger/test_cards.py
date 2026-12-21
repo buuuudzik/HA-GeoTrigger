@@ -31,6 +31,7 @@ class Permissions(unittest.TestCase):
             check_entity=lambda entity, policy: entity != "private"))
         row = dict(id="1", deviceId="car_a", device="A", kind="car", zone="Dom",
                    value="near", meters=111, progress=0.4, trend="approaching",
+                   speed=0, motion="stationary", driving=False, drivingLast5Min=True,
                    gear="D", occupied=True, navigation="matched", destinationName="Dom")
         view = dict(connected=True, widgetsAdminOnly=False, statuses=[
             dict(row, entities=["gps", "gear"], pos=[1, 2], target=15, trail=[]),

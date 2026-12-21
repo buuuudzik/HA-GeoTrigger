@@ -58,6 +58,25 @@ export class Motion {
     return true;
   }
 
+  reading(key, now = Date.now()) {
+    const fix = this.tracks.get(key);
+    const speed = fix && fix.time + fresh > now ? (fix.speed ?? null) : null;
+    const driving = speed === null ? null : speed > 6;
+    return {
+      speed,
+      driving,
+      motion:
+        speed === null
+          ? null
+          : driving
+            ? "driving"
+            : speed > 0
+              ? "walking"
+              : "stationary",
+      drivingLast5Min: this.recent.get(key) + windowMs > now,
+    };
+  }
+
   snapshot(devices, now = Date.now()) {
     let next = Infinity;
     const rows = [];
@@ -65,8 +84,11 @@ export class Motion {
       const device = identity(d),
         fix = this.tracks.get(d.position);
       const until = this.recent.get(d.position) + windowMs;
-      const speed = fix && fix.time + fresh > now ? fix.speed : undefined;
-      if (speed !== undefined) next = Math.min(next, fix.time + fresh);
+      const { speed, motion, driving, drivingLast5Min } = this.reading(
+        d.position,
+        now,
+      );
+      if (speed !== null) next = Math.min(next, fix.time + fresh);
       if (until > now) next = Math.min(next, until);
       else this.recent.delete(d.position);
       const add = (domain, kind, value) =>
@@ -80,23 +102,17 @@ export class Motion {
           motion: true,
         });
       add("sensor", "speed", speed ?? "unavailable");
-      add(
-        "sensor",
-        "motion",
-        speed === undefined
-          ? "unavailable"
-          : speed > 6
-            ? "driving"
-            : speed > 0
-              ? "walking"
-              : "stationary",
-      );
+      add("sensor", "motion", motion ?? "unavailable");
       add(
         "binary_sensor",
         "driving",
-        speed === undefined ? "unavailable" : speed > 6 ? "on" : "off",
+        driving === null ? "unavailable" : driving ? "on" : "off",
       );
-      add("binary_sensor", "driving_last_5_min", until > now ? "on" : "off");
+      add(
+        "binary_sensor",
+        "driving_last_5_min",
+        drivingLast5Min ? "on" : "off",
+      );
     }
     return { rows, next };
   }
