@@ -231,7 +231,22 @@ input[type="range"] {
   margin: 0;
 }
 .journey .grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 284px), 1fr));
+}
+.date-controls {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  gap: 4px;
+}
+.date-controls button {
+  padding: 0;
+  font-size: 19px;
+}
+.date-controls input[type="datetime-local"] {
+  margin: 0;
+  min-width: 0;
+  padding: 9px 5px;
+  font-size: 14px;
 }
 .journey .grid label {
   min-width: 0;

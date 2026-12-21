@@ -11,6 +11,10 @@ export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
   hour: "Last hour|Ostatnia godzina|Letzte Stunde|Última hora|Dernière heure|Ultima ora|Última hora",
+  unique: "Hide duplicates|Ukryj duplikaty|Duplikate ausblenden|Ocultar duplicados|Masquer les doublons|Nascondi duplicati|Ocultar duplicados",
+  yesterday: "Yesterday|Wczoraj|Gestern|Ayer|Hier|Ieri|Ontem",
+  previousDay: "Previous day|Poprzedni dzień|Vorheriger Tag|Día anterior|Jour précédent|Giorno precedente|Dia anterior",
+  nextDay: "Next day|Następny dzień|Nächster Tag|Día siguiente|Jour suivant|Giorno successivo|Dia seguinte",
   today: "Today|Dzisiaj|Heute|Hoy|Aujourd’hui|Oggi|Hoje",
   visit:
     "Last trip|Ostatnia trasa|Letzte Fahrt|Último trayecto|Dernier trajet|Ultimo percorso|Último percurso",

@@ -1,6 +1,6 @@
 import { guide, hint } from "./help.js";
 import { languages, t, resolveLanguage } from "./locale.js";
-import { latestVisit, slug, linked, prefix, validate } from "./rules.mjs";
+import { distinctReadings, dayRange, editRange, localMinute, latestVisit, slug, linked, prefix, validate } from "./rules.mjs";
 import "./widget.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -469,14 +469,12 @@ const filters = {
   place: "",
   from: "",
   to: "",
+  unique: false,
   local: true,
   list: false,
   range: "hour",
 };
-function localMinute(time) {
-  const offset = new Date(time).getTimezoneOffset();
-  return new Date(time - offset * 60000).toISOString().slice(0, 16);
-}
+const presets = ["hour", "today", "yesterday", "visit"];
 let activeMap;
 function historyView() {
   const now = Date.now();
@@ -505,12 +503,8 @@ function historyView() {
     filters.range === "visit"
       ? latestVisit(data.logs, filters.place, current?.horizon)
       : null;
-  if (filters.range === "today") {
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
-    filters.from = localMinute(midnight.getTime());
-    midnight.setDate(midnight.getDate() + 1);
-    filters.to = localMinute(midnight.getTime() - 1);
+  if (filters.range === "today" || filters.range === "yesterday") {
+    Object.assign(filters, dayRange(now, filters.range === "yesterday" ? -1 : 0));
   } else if (filters.range === "visit") {
     filters.from = visit ? localMinute(visit.start) : "";
     filters.to = visit ? localMinute(visit.end) : "";
@@ -522,29 +516,50 @@ function historyView() {
         button("timeline", "⌖ " + tr("map"), filters.list ? "" : "primary") +
         button("list", "☷ " + tr("list"), filters.list ? "primary" : ""),
     ) +
-    `<article class="journey"><details><summary>ⓘ ${hint(lang, "help")}</summary>${hint(lang, "history")}</details><div class="row">${["hour", "today", "visit"].map((k) => button(k, tr(k), filters.range === k ? "primary" : "")).join("")}
+    `<article class="journey"><details><summary>ⓘ ${hint(lang, "help")}</summary>${hint(lang, "history")}</details><div class="row">${presets.map((k) => button(k, tr(k), filters.range === k ? "primary" : "")).join("")}
  <small>${visit ? [visit.ongoing ? tr("ongoing") : "", visit.partial ? tr("partial") : ""].filter(Boolean).join(" · ") : ""}</small></div><div class="grid"><label>${tr("place")}<select id="place">${filters.list ? '<option value="">—</option>' : ""}${[...names].map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("")}</select></label>
- ${["from", "to"].map((k) => "<label>" + tr(k) + '<input type="datetime-local" id="' + k + '"></label>').join("")}</div>
- <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div id="results"></div></article>`;
-  for (const k of ["hour", "today", "visit"])
+ ${["from", "to"].map((k) => `<div class="date-field">
+   <label for="${k}">${tr(k)}</label>
+   <div class="date-controls">
+     <button type="button" id="${k}-minus" aria-label="${tr(k)} · ${tr("previousDay")}" title="${tr("previousDay")}">−</button>
+     <input type="datetime-local" id="${k}">
+     <button type="button" id="${k}-plus" aria-label="${tr(k)} · ${tr("nextDay")}" title="${tr("nextDay")}">+</button>
+   </div></div>`).join("")}</div>
+ <div class="row"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><label><input id="unique" type="checkbox"> ${tr("unique")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div id="results"></div></article>`;
+  for (const k of presets)
     $("#" + k).onclick = () => {
       filters.range = k;
       if (k === "visit") filters.local = only = false;
       historyView();
     };
-  for (const k of ["place", "from", "to"]) {
+  $("#place").value = filters.place;
+  $("#place").onchange = (event) => {
+    filters.place = event.target.value;
+    historyView();
+  };
+  for (const k of ["from", "to"]) {
     const el = $("#" + k);
     el.value = filters[k];
-    el.onchange = () => {
-      if (k !== "place") filters.range = "manual";
-      filters[k] = el.value;
-      if (k === "place") return historyView();
-      for (const name of ["hour", "today", "visit"])
-        $("#" + name).classList.remove("primary");
+    function change(days) {
+      Object.assign(filters, editRange(filters, k, el.value, days), { range: "manual" });
+      $("#from").value = filters.from;
+      $("#to").value = filters.to;
+      for (const name of presets) $("#" + name).classList.remove("primary");
       $(".journey .row small").textContent = "";
       draw();
+    }
+    el.onchange = () => {
+      if (el.value) change(0);
+      else el.value = filters[k];
     };
+    $("#" + k + "-minus").onclick = () => change(-1);
+    $("#" + k + "-plus").onclick = () => change(1);
   }
+  $("#unique").checked = filters.unique;
+  $("#unique").onchange = (event) => {
+    filters.unique = event.target.checked;
+    draw();
+  };
   $("#local").checked = filters.local;
   $("#local").onchange = (e) => {
     filters.local = e.target.checked;
@@ -565,6 +580,7 @@ function historyView() {
   };
   $("#reset").onclick = () => {
     filters.range = "manual";
+    filters.unique = false;
     filters.from = filters.to = "";
     filters.local = only = false;
     historyView();
@@ -600,9 +616,10 @@ function historyView() {
     const records = data.logs.filter(
       (r) => !filters.place || r.id === filters.place,
     );
-    const rows = records.filter(
-      (r) => inRange(r) && inZone(r) && (!only || r.sensor),
-    );
+    const ranged = records.filter(inRange);
+    const visible = filters.unique ? distinctReadings(ranged) : ranged;
+    const rows = visible.filter((r) => inZone(r) && (!only || r.sensor));
+    const selected = new Set(rows);
     $("#count").textContent = rows.length + " / " + records.length;
     const out = $("#results");
     out.textContent = tr("empty");
@@ -629,7 +646,7 @@ function historyView() {
         segment = [];
         continue;
       }
-      if (!only || r.sensor) events.push(r);
+      if (selected.has(r)) events.push(r);
       if (
         !segment.length ||
         r.time - segment.at(-1).time > 900000 ||

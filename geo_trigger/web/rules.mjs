@@ -237,3 +237,51 @@ export function latestVisit(logs, id, horizon) {
     partial,
   };
 }
+
+export function localMinute(time) {
+  const offset = new Date(time).getTimezoneOffset();
+  return new Date(time - offset * 60000).toISOString().slice(0, 16);
+}
+
+export function dayRange(now, offset = 0) {
+  const start = new Date(now);
+  start.setDate(start.getDate() + offset);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { from: localMinute(+start), to: localMinute(+end - 1) };
+}
+
+export function editRange(range, key, value, days = 0) {
+  const other = key === "from" ? "to" : "from";
+  const direction = key === "from" ? 1 : -1;
+  const date = new Date(value || range[key] || range[other] || Date.now());
+  if (days) date.setDate(date.getDate() + days);
+  const result = { [key]: localMinute(+date), [other]: range[other] };
+  const time = Date.parse(result[key]);
+  const gap = direction * (Date.parse(result[other]) - time);
+  if (!Number.isFinite(gap) || gap < 3600000) {
+    let target = time + direction * 3600000;
+    // datetime-local picks the first occurrence of a repeated autumn hour.
+    while (direction * (Date.parse(localMinute(target)) - time) < 3600000)
+      target += direction * 60000;
+    result[other] = localMinute(target);
+  }
+  return result;
+}
+
+// Logs are newest first. Keep the latest sample of each stationary run.
+export function distinctReadings(records) {
+  const previous = new Map();
+  return records.filter((r) => {
+    const last = previous.get(r.id);
+    previous.set(r.id, r);
+    return !r.pos || r.reason !== "sample" || r.sensor || r.status ||
+      last?.reason !== "sample" || !last.pos || last.sensor || last.status ||
+      last.gear !== r.gear || last.present !== r.present || last.empty !== r.empty ||
+      last.target !== r.target || last.source !== r.source || last.zone !== r.zone ||
+      last.pos[0] !== r.pos[0] || last.pos[1] !== r.pos[1] ||
+      Math.round(last.meters) !== Math.round(r.meters) ||
+      last.time - r.time > 900000;
+  });
+}
