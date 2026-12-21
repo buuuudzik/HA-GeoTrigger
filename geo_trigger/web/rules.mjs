@@ -170,7 +170,7 @@ export function sample(d, p, states) {
             : "outside",
     gear: states.get(d.gear)?.state?.toLowerCase(),
     empty: Boolean(d.presence) && states.get(d.presence)?.state === "off",
-    present: !d.presence || states.get(d.presence)?.state === "on",
+    present: (!d.presence && d.type !== "car") || states.get(d.presence)?.state === "on",
     target: target && distance(target, p.center),
   };
 }
@@ -201,7 +201,7 @@ export function decide(d, p, prev, now, source) {
       reason = "P";
     }
   }
-  if (action && (!now.present || (source === d.gear && !d.presence)))
+  if (action && (!now.present || ((d.type === "car" || source === d.gear) && !d.presence)))
     return { reason: "presence" };
   return { action, reason: reason || "sample" };
 }

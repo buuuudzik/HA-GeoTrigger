@@ -61,6 +61,10 @@ test("direction, missing GPS, presence and destination", () => {
     near = state(52.001),
     inside = state(52);
   assert.equal(go(far, near), "open");
+  for (const [from,to] of [[far,near],[inside,near]]) {
+    assert.equal(decide({...d,presence:""},p,from,to,d.position).action, undefined);
+    assert.equal(go(from,state(52.001,"d","unavailable")), undefined);
+  }
   assert.equal(go(far, inside), undefined);
   assert.equal(go(near, inside), undefined);
   assert.equal(go(inside, near), "close");
@@ -521,12 +525,12 @@ test("arrival survives horizon, parking before the gate closes and occupancy los
   check("close");
   assert.equal(r.history().rows[0].reason, "parkOutside");
   send(d.presence, { state: "unavailable" });
-  check("close");
-  send(d.presence, { state: "off" });
-  check("close");
-  send(d.gear, { state: "d" });
   check("idle");
   assert.equal(r.history().rows[0].cleared, "close");
+  send(d.presence, { state: "off" });
+  check("idle");
+  send(d.gear, { state: "d" });
+  check("idle");
   move(52.005);
   check("idle");
   move(52.02);

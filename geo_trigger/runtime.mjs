@@ -221,10 +221,21 @@ export function createRuntime({
     const otherOpen = places().some(({p, id}) =>
       sensor === "sensor.place_" + slug(p.name) + "_open_request" &&
       holds.get(id)?.action === "open" && id !== event.source);
-    return { kind: event.kind, time: event.time, gear: event.gear, otherOpen };
+    return { kind: event.kind, time: event.time, gear: event.gear, vehicle: event.vehicle, otherOpen };
   }
   function carTransition(d, p, id, key, prev, now, result, time) {
     if (d.type !== "car") return;
+    const vehicle = config.devices.indexOf(d);
+    if (!now.present || !d.presence) {
+      journeys.delete(id);
+      delete result.action;
+      if (prev.present) {
+        const cancel = { kind: "vacant", vehicle, time };
+        entryEvents.set("sensor." + id + "_open_request", cancel);
+        entryEvents.set("sensor.place_" + slug(p.name) + "_open_request", { ...cancel, source: id });
+      }
+      return;
+    }
     const trip = journeys.get(id);
     const held = holds.get(id);
     const parked = parkGear(now.gear);
@@ -264,7 +275,7 @@ export function createRuntime({
     // D is the existing AutoEntry rule for leaving Park. "inside" is only
     // a cancellation signal and must never be treated as an actuator command.
     const kind = entering ? "inside" : result.reason === "R" ? "D" : result.reason;
-    const event = { kind: parkedHome ? "parkHome" : kind, time };
+    const event = { kind: parkedHome ? "parkHome" : kind, time, vehicle };
     if (key === d.gear) {
       const travel = shift ? prev.gear : now.gear;
       if (travelGear(travel)) event.gear = ["r", "reverse"].includes(travel) ? "R" : "D";
@@ -359,6 +370,7 @@ export function createRuntime({
     timer.unref();
   }
   function expired(held, now, d, p) {
+    if (d.type === "car" && !now.present) return true;
     if (held.reason === "arrival")
       return now.zone === "inside" || now.zone === "outside" || now.empty;
     if (held.reason === "parkOutside")
@@ -375,7 +387,7 @@ export function createRuntime({
   function arbitrate(p, d, row) {
     const held = holds.get(row.id);
     // Only an outstanding arrival can turn a missed entry into a close.
-    if (held?.reason === "arrival" && row.zone === "outside" && !row.empty) {
+    if (held?.reason === "arrival" && row.zone === "outside" && row.present) {
       row.action = "close";
       row.reason = "passed";
     }
@@ -383,7 +395,7 @@ export function createRuntime({
     if (!action && (!held || !expired(held, row, d, p))) {
       // REST must also deliver an attribute-only cancellation (both levels false).
       const signal = entryEvent("sensor." + id + "_open_request");
-      if (signal?.kind === "inside" && signal.time === row.time) publishGroup(p, row);
+      if (["inside", "vacant"].includes(signal?.kind) && signal.time === row.time) publishGroup(p, row);
       return;
     }
     holds.delete(id);
@@ -643,7 +655,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.8.2" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.3" &&
           consumers.size > 0
         );
       } catch {
