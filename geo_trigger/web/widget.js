@@ -157,13 +157,9 @@ function proximity(item, byPlace, label, language) {
     )
     .join("");
   const dest =
-    item.navigation === "matched"
+    item.navigation === "matched" && item.destinationName
       ? escape(item.destinationName)
-      : label(
-          item.navigation === "unknown"
-            ? "empty"
-            : item.navigation || "unconfigured",
-        );
+      : label(item.navigation === "elsewhere" ? "elsewhere" : "noDestination");
   return `<section>
     <div class="status"><h3>${icon(byPlace ? type : "tracker")}${escape(byPlace ? item.device : item.zone)}</h3>
       ${known ? chip(trend, label(trend), trend) + `<span class="distance">${formatted} ${item.meters >= 1000 ? "km" : "m"}</span>` : ""}
@@ -172,7 +168,7 @@ function proximity(item, byPlace, label, language) {
     ${
       car
         ? `<div class="data">
-      ${chip("nav", label("destination") + " · " + dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "", label("destination"))}
+      ${chip("nav", dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "")}
       ${chip("person", item.occupied == null ? label("presence") + " · —" : label(item.occupied ? "occupied" : "vacant"), item.occupied ? "yes" : "", label("presence"))}
       ${chip("gear", label("gear") + " · " + escape(gear))}
     </div>`

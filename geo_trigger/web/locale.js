@@ -15,6 +15,7 @@ const words = {
   occupied: "Occupied|Ktoś w aucie|Besetzt|Ocupado|Occupé|Occupata|Ocupado",
   vacant: "Empty|Puste auto|Leer|Vacío|Vide|Vuota|Vazio",
   elsewhere: "Other destination|Inny cel|Anderes Ziel|Otro destino|Autre destination|Altra destinazione|Outro destino",
+  noDestination: "No destination|Brak celu|Kein Ziel|Sin destino|Aucune destination|Nessuna destinazione|Sem destino",
   inactive: "No route|Brak trasy|Keine Route|Sin ruta|Aucun trajet|Nessun percorso|Sem rota",
   unconfigured: "Not configured|Nie skonfigurowano|Nicht konfiguriert|Sin configurar|Non configuré|Non configurato|Não configurado",
   deviceCard: "Device card|Karta urządzenia|Gerätekarte|Tarjeta de dispositivo|Carte de l’appareil|Scheda dispositivo|Cartão de dispositivo",
