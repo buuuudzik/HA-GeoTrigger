@@ -41,7 +41,7 @@ In **Settings**, set the timeout for open and close requests in whole minutes (d
 
 | Event | Lifetime |
 |---|---|
-| Enter near from farther away | Open through near and horizon. With gear mode and confirmed occupancy, keep open inside while driving until P. Parking in near during arrival closes the gate. A jump straight to inside does not open. |
+| Enter near from farther away | Open through near and horizon. Entering inside releases the approach request and cancels pending departure closing for that source. Only gear changes can request opening there. Parking in near during arrival closes the gate. A jump straight to inside does not open. |
 | Leave horizon before reaching inside | Close until returning within horizon. |
 | Occupancy switches to off in near or horizon during arrival | Release the arrival request without requesting close. Unknown occupancy alone never triggers close. |
 | P → D/R inside, gear mode enabled, occupancy sensor on | Open until leaving inside, P or loss of occupancy |
@@ -102,7 +102,7 @@ Od wersji 0.8.1 zmiany P → D i P → R korzystają z jednej reguły wyjazdu. D
 
 W edycji auta lub lokalizatora można wybrać opcjonalną encję prędkości. Aktualny odczyt, także zero, ma pierwszeństwo. Po 2 minutach bez aktualizacji lub przy nieprawidłowym odczycie aplikacja korzysta z GPS. Jednostki obejmują km/h (także domyślnie), m/s, mph i węzły. Wybierz czujnik spoza GeoTrigger. Duże skoki szacowanej prędkości wymagają potwierdzenia kolejnym pomiarem.
 
-Od wersji 0.8.0 atrybut `auto_entry` sensora `*_open_request` auta i miejsca przekazuje zdarzenie dla AutoEntry 0.3.0. Zainstaluj ponownie obie integracje i zrestartuj HA Core. Do odryglowania po powrocie potrzebne są aktywna obecność, włączona obsługa P ↔ D/R, rozpoznany przyjazd i zmiana D/R → P wewnątrz. Powrót z „near” do „inside” na D/R w ciągu 15 sekund od wyjazdu ponawia żądanie otwarcia.
+Od wersji 0.8.0 atrybut `auto_entry` sensora `*_open_request` auta i miejsca przekazuje zdarzenie dla AutoEntry 0.3.0. Zainstaluj ponownie obie integracje i zrestartuj HA Core. Do odryglowania po powrocie potrzebne są aktywna obecność, włączona obsługa P ↔ D/R, rozpoznany przyjazd i zmiana D/R → P wewnątrz. Powrót do „inside” anuluje oczekujące zamknięcie bez ponownego otwierania.
 
 Podczas jazdy samochód z obracającymi się kołami oznacza również lokalizator. Fale ciepła wskazują jazdę w ostatnich 5 minutach, niezależnie od temperatury silnika. Widżety pokazują prędkość i rodzaj ruchu. Bursztynowa etykieta pozostaje widoczna przez 5 minut od ostatniego wykrycia jazdy, również po zatrzymaniu lub utracie GPS.
 
@@ -134,9 +134,9 @@ Dodaj repozytorium przyciskiem u góry i uruchom GeoTrigger. W zakładce **Miejs
 
 **Migracja do 0.3.0** wymaga zmiany automatyzacji z czasu UTC na przejście z `"false"` do `"true"` jak w YAML powyżej. Do jednej bramy użyj wspólnych sensorów `sensor.place_dom_open_request` i `sensor.place_dom_close_request`. Możesz też wybrać `sensor.place_dom_command` ze stanami `open`, `close`, `idle`. Sensory indywidualne, np. `sensor.car_tesla_place_dom_open_request`, pokazują żądania danego auta. Dotychczasowe miejsca o tej samej nazwie, środku i promieniach są scalane. Różne geometrie otrzymują numerowane nazwy. Sprawdź wtedy identyfikatory encji.
 
-- Sterowanie biegami wymaga czujnika obecności w stanie `on`. D/R wewnątrz podtrzymuje otwarcie do wyjazdu z „inside”, przełączenia na P lub utraty obecności. P utrzymuje zamknięcie podczas parkowania w „inside” do zmiany biegu lub utraty obecności.
+- Sterowanie biegami wymaga czujnika obecności w stanie `on`. Zmiana P → D/R wewnątrz podtrzymuje otwarcie do wyjazdu z „inside”, przełączenia na P lub utraty obecności. P utrzymuje zamknięcie podczas parkowania w „inside” do zmiany biegu lub utraty obecności.
 - Jeśli w trakcie dojazdu auto wyjedzie poza „horizon”, żądanie zamknięcia pozostanie aktywne do powrotu w zasięg. Wyjście z auta w „near” lub „horizon” (czujnik `off`) tylko kończy żądanie otwarcia, bez żądania zamknięcia. Brak danych o obecności nie wywołuje zamknięcia.
-- Wjazd do „near” podtrzymuje otwarcie także przy powrocie do „horizon”. Przy włączonej obsłudze biegów i obecności żądanie trwa w „inside” do parkowania. D/R → P w „near” podczas dojazdu zamyka bramę bez odryglowania drzwi. Lokalizatory zwalniają otwarcie już w „inside”. Bezpośredni skok GPS do „inside” nie wyzwala otwarcia.
+- Wjazd do „near” podtrzymuje otwarcie także przy powrocie do „horizon”. Wjazd do „inside” wygasza żądanie otwarcia i anuluje oczekujące zamknięcie po wyjeździe tego auta. W tej strefie tylko zmiana biegu może wywołać otwarcie. D/R → P w „near” podczas dojazdu zamyka bramę bez odryglowania drzwi. Lokalizatory zwalniają otwarcie już w „inside”. Bezpośredni skok GPS do „inside” nie wyzwala otwarcia.
 - Wyjazd z „inside” podtrzymuje zamknięcie w pierścieniu „near”. Przeskoczenie całego pierścienia wygasza żądanie.
 - Gdy A wyjeżdża, a B nadal wymaga otwarcia, zamknięcie A pozostaje wyłączone. Wyjazd B może aktywować zamknięcie. Zablokowane żądanie nie jest odtwarzane. **Zwolnij** wygasza żądanie ręcznie. Utrata GPS w trakcie jazdy zachowuje żądanie przyjazdowe, ale wygasza żądania biegów i wyjazdu. Po ponownym połączeniu aplikacja weryfikuje zapisane żądania na podstawie aktualnej pozycji.
 - Stan bramy i zabezpieczenia fizyczne obsługuje system odbiorczy.

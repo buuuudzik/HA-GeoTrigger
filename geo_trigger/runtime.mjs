@@ -227,21 +227,16 @@ export function createRuntime({
     if (d.type !== "car") return;
     const trip = journeys.get(id);
     const held = holds.get(id);
-    const driving = travelGear(now.gear);
     const parked = parkGear(now.gear);
     const shift = p.drive && d.presence && now.present && key === d.gear &&
       entersPark(prev.gear, now.gear);
-    // A return across the inside boundary does not cross the outer approach ring.
-    if (key === d.position && now.zone === "inside" && prev.zone === "near" &&
-        trip?.left != null && time - trip.left <= 15000 && driving && d.presence && now.present && p.drive) {
-      result.reason = trip.arrived ? "arrival" : ["r", "reverse"].includes(now.gear) ? "R" : "D";
-      result.action = "open";
-    }
-    if (["D", "R"].includes(result.reason) && held?.reason === "arrival" && trip?.arrived) {
-      // Maneuvering in the driveway must not replace the inbound trip.
-      result.reason = "sample";
-      delete result.action;
-    }
+    const entering = key === d.position && now.zone === "inside" && prev.zone !== "inside";
+    // A GPS return cancels a pending departure without inventing a gear shift.
+    // Keep arrival evidence separate from the gate's OPEN request.
+    const quickReturn = entering && prev.zone === "near" && trip?.left != null &&
+      time - trip.left <= 15000;
+    const inbound = trip?.startedAt != null && time < deadline(trip) &&
+      (held?.reason === "arrival" || trip.inside || quickReturn);
     if (held?.reason === "arrival" && now.zone === "outside" && !now.empty) {
       result.reason = "passed";
       result.action = "close";
@@ -251,21 +246,24 @@ export function createRuntime({
       result.reason = "parkOutside";
       result.action = "close";
     }
-    const arrived = trip?.arrived && held?.reason === "arrival" &&
-      time < deadline(held);
-    const parkedHome = shift && now.zone === "inside" && arrived && result.reason === "P";
+    const parkedHome = shift && now.zone === "inside" && trip?.inside &&
+      inbound && result.reason === "P";
     if (result.reason === "departure") {
-      journeys.set(id, { left: time, arrived: !!arrived });
+      journeys.set(id, { left: time, startedAt: inbound ? trip.startedAt : undefined });
     } else if (result.reason === "arrival" && result.action === "open") {
-      journeys.set(id, { arrived: true });
+      journeys.set(id, { startedAt: time });
     } else if (!now.present || !now.pos || now.zone === "outside" ||
                parked || ["D", "R"].includes(result.reason)) {
       journeys.delete(id);
+    } else if (entering) {
+      if (inbound && p.drive && d.presence && travelGear(now.gear))
+        journeys.set(id, { startedAt: trip.startedAt, inside: true });
+      else journeys.delete(id);
     }
-    if (!result.action) return;
-    // D is the existing AutoEntry rule for leaving Park. Preserve saved choices
-    // and older consumers while reporting the actual gear in journey history.
-    const kind = result.reason === "R" ? "D" : result.reason;
+    if (!result.action && !entering) return;
+    // D is the existing AutoEntry rule for leaving Park. "inside" is only
+    // a cancellation signal and must never be treated as an actuator command.
+    const kind = entering ? "inside" : result.reason === "R" ? "D" : result.reason;
     const event = { kind: parkedHome ? "parkHome" : kind, time };
     if (key === d.gear) {
       const travel = shift ? prev.gear : now.gear;
@@ -362,10 +360,7 @@ export function createRuntime({
   }
   function expired(held, now, d, p) {
     if (held.reason === "arrival")
-      return (now.zone === "inside" &&
-        !(d.type === "car" && p.drive && d.presence && now.present &&
-          (travelGear(now.gear) || ["n", "neutral"].includes(now.gear)))) ||
-        now.zone === "outside" || now.empty;
+      return now.zone === "inside" || now.zone === "outside" || now.empty;
     if (held.reason === "parkOutside")
       return now.zone !== "near" || !parkGear(now.gear);
     if (held.reason === "passed") return now.zone !== "outside";
@@ -385,7 +380,12 @@ export function createRuntime({
       row.reason = "passed";
     }
     const { id, action, reason } = row;
-    if (!action && (!held || !expired(held, row, d, p))) return;
+    if (!action && (!held || !expired(held, row, d, p))) {
+      // REST must also deliver an attribute-only cancellation (both levels false).
+      const signal = entryEvent("sensor." + id + "_open_request");
+      if (signal?.kind === "inside" && signal.time === row.time) publishGroup(p, row);
+      return;
+    }
     holds.delete(id);
     if (action) {
       row.sensor = "sensor." + id + "_" + action + "_request";
@@ -643,7 +643,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.8.1" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.2" &&
           consumers.size > 0
         );
       } catch {

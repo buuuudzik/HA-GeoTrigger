@@ -547,7 +547,7 @@ test("arrival survives horizon, parking before the gate closes and occupancy los
   check("idle");
   move(52.001);
   move(52);
-  check("open");
+  check("idle");
   send(d.gear, { state: "p" });
   check("close");
   assert.equal(r.history().rows[0].carEvent, "parkHome");
@@ -917,10 +917,10 @@ test("typed car events reach individual and group pairs; crossing back restores 
   shift("p"); expect("P",false);
   shift("d"); move(52.001); expect("departure",false);
   move(52.02); move(52.001); expect("arrival",true);
-  move(52); expect("arrival",true);
+  move(52); expect("inside",false);
   move(52.001); expect("departure",false);
   t.mock.timers.tick(11000);
-  move(52); expect("arrival",true);
+  move(52); expect("inside",false);
   shift("p"); expect("parkHome",false);
   shift("d"); move(52.001); move(52.02); move(52.001);
   shift("p"); expect("parkOutside",false);
@@ -935,12 +935,23 @@ test("typed car events reach individual and group pairs; crossing back restores 
   assert.deepEqual(signals(),started);
   shift("park"); expect("P",false);
   shift("R"); move(52.001); expect("departure",false);
-  move(52.02); move(52.001); move(52); expect("arrival",true);
-  shift("drive"); shift("reverse"); expect("arrival",true);
+  move(52.02); move(52.001); move(52); expect("inside",false);
+  shift("drive"); shift("reverse"); expect("inside",false);
   shift("P"); expect("parkHome",false);
   assert.ok(signals().every(event=>event.gear==="R"));
   shift("r"); move(52.001); move(52.02); move(52.001);
   shift("park"); expect("parkOutside",false);
+  move(52); expect("inside",false);
+  shift("D"); expect("D",true);
+  move(52.001); expect("departure",false);
+  move(52); expect("inside",false);
+  move(52.0001); expect("inside",false);
+  shift("R"); expect("inside",false);
+  shift("P"); expect("P",false);
+  shift("R"); expect("D",true);
+  const opens = r.history().rows.filter(row => row.zone === "inside" && row.action === "open");
+  assert.ok(opens.length);
+  assert.ok(opens.every(row => row.source === d.gear));
 });
 
 test("car and tracker speed inputs update independently without triggering location rules", async (t) => {

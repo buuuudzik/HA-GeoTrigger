@@ -1,6 +1,6 @@
 name: GeoTrigger
 url: https://github.com/buuuudzik/HA-GeoTrigger
-version: "0.8.1"
+version: "0.8.2"
 slug: geo_trigger
 description: Generate location and gear requests for named places
 arch: [amd64, aarch64]
