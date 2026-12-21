@@ -18,7 +18,15 @@ const valid = (a) =>
 export function point(s) {
   if (!s || ["unknown", "unavailable"].includes(s.state)) return null;
   const xy = [s.attributes?.latitude, s.attributes?.longitude];
-  return valid(xy) ? xy : null;
+  if (valid(xy)) return xy;
+  // Companion App geocoded sensors store the address in state and GPS in location.
+  const location = s.attributes?.location;
+  const pair = typeof location === "string" ? location.split(",") : location;
+  if (!Array.isArray(pair) || pair.length !== 2) return null;
+  const coords = pair.map((v) =>
+    typeof v === "string" && /^[+-]?\d+(?:\.\d+)?$/.test(v.trim()) ? Number(v) : v,
+  );
+  return valid(coords) ? coords : null;
 }
 export function linked(c, d) {
   return d.places.map(({ place, drive, navigate, tolerance }) => {

@@ -19,7 +19,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.6.0",
+        "version": "0.7.0",
         "connected": result["connected"],
         "statuses": [
             {
@@ -85,9 +85,13 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    from .sensor import start_stream
+
+    entry.runtime_data = {}
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR, Platform.BINARY_SENSOR])
+    start_stream(hass, entry)
     return True
 
 
 async def async_unload_entry(hass, entry):
-    return await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
+    return await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.BINARY_SENSOR])

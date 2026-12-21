@@ -53,6 +53,7 @@ async function widgetAssets(home) {
     "__init__.py",
     "config_flow.py",
     "sensor.py",
+    "binary_sensor.py",
     "strings.json",
     "brand/icon.png",
     "brand/icon@2x.png",
@@ -210,11 +211,14 @@ export async function startWidgetBridge(runtime, home) {
     if (request.method !== "GET") return json(response, 405, {});
     if (request.url === "/view")
       return json(response, 200, runtime.widgetView());
-    if (request.url !== "/entities") return json(response, 404, {});
+    const motion = request.url === "/entities?motion=1";
+    if (!motion && request.url !== "/entities") return json(response, 404, {});
     response.writeHead(200, { "Content-Type": "application/x-ndjson" });
     const unsubscribe = runtime.subscribeEntities((view) => {
       if (!view || response.writableLength > 2_000_000)
         return response.destroy();
+      // Older Core integrations only understand the original sensor kinds.
+      if (!motion) view = { ...view, entities: view.entities.filter(row => !row.motion) };
       response.write(JSON.stringify(view) + "\n");
     });
     const heartbeat = setInterval(() => response.write("\n"), 15000);

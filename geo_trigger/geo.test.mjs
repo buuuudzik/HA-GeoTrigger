@@ -4,6 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRuntime } from "./runtime.mjs";
 import {
+  point,
   latestVisit,
   trend,
   sample,
@@ -447,7 +448,7 @@ test("Core handoff stops REST writes across restarts and only sends derived stat
       .value,
     "open",
   );
-  assert.equal(views.at(-1).entities.length, 7);
+  assert.equal(views.at(-1).entities.length, 11);
   assert(!JSON.stringify(views).includes("latitude"));
   assert(!JSON.stringify(views).includes(d.position));
   sink.connection(false, "test");
@@ -698,14 +699,14 @@ test("cards report proximity, navigation, gear and occupancy without raw coordin
   const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
   let sink;
   const r = createRuntime({ file, ha:{connect(api) {sink = api;}}, request:async()=>({ok:true}) });
-  const tracker = { type:"tracker", name:"GPS", position:"device_tracker.gps", places:[{...p,drive:false,navigate:false}] };
+  const tracker = { type:"tracker", name:"GPS", position:"sensor.phone_geocoded_location", places:[{...p,drive:false,navigate:false}] };
   await r.configure({...c, devices:[d,tracker]});
   sink.snapshot([
     {entity_id:d.position,...gps(52.02)},
     {entity_id:d.destination,...gps(52)},
     {entity_id:d.presence,state:"on"},
     {entity_id:d.gear,state:"drive"},
-    {entity_id:tracker.position,...gps(52)},
+    {entity_id:tracker.position,state:"Example Street",attributes:{location:[52,21]}},
   ],null,{});
   const send = (entity_id,new_state) => sink.event({data:{entity_id,new_state}});
   send(d.position,gps(52.001));
@@ -719,6 +720,9 @@ test("cards report proximity, navigation, gear and occupancy without raw coordin
   assert.equal(car.gear,"D");
   assert.equal(car.occupied,true);
   assert.equal(tag.value,"inside");
+  send(tracker.position, {state:"Example Street", attributes:{location:"52.001, 21"}});
+  assert.equal(r.panel().statuses[1].meters, 111);
+  assert.equal(r.widgetView().statuses[1].value, "near");
   assert.ok(!("gear" in tag) && !("navigation" in tag));
   assert.equal(r.panel().statuses[0].deviceId,"car_lodz_1");
   for (const key of ["pos","target","latitude","longitude","center","trail"])
@@ -741,4 +745,56 @@ test("cards report proximity, navigation, gear and occupancy without raw coordin
   sink.connection(false,"disconnected");
   assert.equal(r.widgetView().statuses[1].value,"unknown");
   await r.stop();
+});
+
+test("GPS motion threshold, accuracy, stop, signal loss and five minute expiry", async (t) => {
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:1000000});
+  let sink, rows;
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  const options = { file, ha:{connect(x){sink=x;}} };
+  const runtime = createRuntime(options);
+  await runtime.configure(c);
+  const subscribe = r => new Promise(resolve => r.subscribeEntities(view => {
+    rows = Object.fromEntries(view.entities.filter(x => x.motion).map(x => [x.kind,x.value]));
+    resolve();
+  }));
+  await subscribe(runtime);
+  const fix = m => ({entity_id:d.position, ...gps(52 + m * 180 / (Math.PI*6371000)), last_updated:new Date().toISOString()});
+  const move = m => {
+    t.mock.timers.tick(30000);
+    sink.event({data:{entity_id:d.position,new_state:fix(m)}});
+  };
+  sink.snapshot([fix(0)],null,{});
+  assert.equal(rows.driving,"unavailable");
+  move(50);
+  assert.equal(rows.speed,6);
+  assert.equal(rows.motion,"walking");
+  assert.equal(rows.driving,"off");
+  move(150);
+  assert.equal(rows.speed,12);
+  assert.equal(rows.driving,"on");
+  move(151);
+  assert.equal(rows.motion,"stationary");
+  assert.equal(rows.driving_last_5_min,"on");
+  t.mock.timers.tick(120000);
+  assert.equal(rows.driving,"unavailable");
+  await runtime.stop();
+  const restored = createRuntime(options);
+  sink.snapshot([],null,{});
+  await subscribe(restored);
+  t.mock.timers.tick(149999);
+  assert.equal(rows.driving_last_5_min,"on");
+  t.mock.timers.tick(1);
+  assert.equal(rows.driving_last_5_min,"off");
+  await restored.stop();
+});
+
+test("geocoded location accepts coordinate pairs and rejects invalid GPS", () => {
+  const geo = (location) => ({ state: "Example Street", attributes: { location } });
+  for (const pair of [[52.1, -21.2], "52.1, -21.2", ["52.1", "-21.2"]])
+    assert.deepEqual(point(geo(pair)), [52.1, -21.2]);
+  for (const bad of [null, [null, 21], " ,21", "52,21,5", "91,0", [52, 181], "Street, 21"])
+    assert.equal(point(geo(bad)), null);
+  assert.equal(point({ ...geo([52, 21]), state: "unavailable" }), null);
+  assert.deepEqual(point({ attributes: { latitude: 0, longitude: 0, location: [52, 21] } }), [0, 0]);
 });

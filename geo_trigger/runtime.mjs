@@ -1,3 +1,4 @@
+import { Motion } from "./motion.mjs";
 import { openHistory } from "./history.mjs";
 import { readFileSync } from "node:fs";
 import { writeFile, rename } from "node:fs/promises";
@@ -21,6 +22,8 @@ export function createRuntime({
   core = process.env.GEO_TRIGGER_HA_URL || "http://supervisor/core",
   request = fetch,
 }) {
+  const motion = new Motion();
+  let motionTimer;
   const holds = new Map(),
     versions = new Map();
   let config = validate({
@@ -40,6 +43,7 @@ export function createRuntime({
     const data = JSON.parse(readFileSync(file, "utf8"));
     config = validate(data.config);
     native = data.native === true;
+    motion.recent = new Map(data.recent || []);
     legacy = data.logs ?? [];
     for (const [id, held] of data.holds || []) {
       // Older versions only recorded the activation time in the journey log.
@@ -70,7 +74,7 @@ export function createRuntime({
   async function persist(c = config) {
     await writeFile(
       file + ".tmp",
-      JSON.stringify({ config: c, native, holds: [...holds] }),
+      JSON.stringify({ config: c, native, recent: [...motion.recent], holds: [...holds] }),
       {
         mode: 0o600,
       },
@@ -87,6 +91,10 @@ export function createRuntime({
       console.error("History write:", error.message);
     }
     if (!row.sensor) return row;
+    scheduleSave();
+    return row;
+  }
+  function scheduleSave() {
     if (!saveTimer) {
       saveTimer = setTimeout(() => {
         saveTimer = undefined;
@@ -94,7 +102,6 @@ export function createRuntime({
       }, 500);
       saveTimer.unref();
     }
-    return row;
   }
   const places = () =>
     config.devices.flatMap((d) =>
@@ -345,8 +352,30 @@ export function createRuntime({
   }
   // Only derived outputs cross the private Core socket. No coordinates or source IDs.
   const consumers = new Set();
+  function refreshMotion(wanted) {
+    clearTimeout(motionTimer);
+    const { rows, next } = motion.snapshot(config.devices);
+    if (Number.isFinite(next)) {
+      motionTimer = setTimeout(() => {
+        refreshMotion();
+        notifyCore();
+      }, Math.max(1, next - Date.now()));
+      motionTimer.unref();
+    }
+    for (const { id, kind, value } of rows) {
+      wanted?.add(id);
+      if (native || !connected || published.get(id) === value) continue;
+      published.set(id, value);
+      const attrs = kind === "speed"
+        ? { unit_of_measurement: "km/h", device_class: "speed" } : {};
+      enqueue(() => publish(id, String(value), attrs)).catch((error) => {
+        published.delete(id);
+        log({ reason: "error", detail: error.message });
+      });
+    }
+  }
   function registryView() {
-    const entities = [];
+    const { rows: entities } = motion.snapshot(config.devices);
     const add = (base, device, name, place, action, zone, direction) => {
       const values = {
         open_request: String(action === "open"),
@@ -401,6 +430,8 @@ export function createRuntime({
     scheduleTimeout();
     if (!connected) return notifyCore();
     const wanted = new Set(outputs());
+    motion.sync(config.devices, states);
+    refreshMotion(wanted);
     for (const { d, p, id } of places()) {
       const now = sample(d, p, states);
       if (holds.has(id) && expired(holds.get(id), now, d, p))
@@ -420,9 +451,10 @@ export function createRuntime({
       if (
         s.attributes?.geo_trigger === true &&
         !wanted.has(id) &&
+        (/^(sensor\.(car|tracker)_.+_(speed|motion)|binary_sensor\.(car|tracker)_.+_driving(_last_5_min)?)$/.test(id) ||
         /^sensor\.((car|tracker)_.+_place_|place_).+_(command|(open|close)_request|proximity_(zone|trend))$/.test(
           id,
-        )
+        ))
       )
         enqueue(() => publish(id, null)).catch((e) =>
           log({ reason: "error", detail: e.message }),
@@ -477,6 +509,11 @@ export function createRuntime({
       arbitrate(p, d, row);
       log(row);
     }
+    if (config.devices.some(d => d.position === key)) {
+      if (motion.observe(key, s)) scheduleSave();
+      refreshMotion();
+      changed = true;
+    }
     if (s) states.set(key, s);
     else states.delete(key);
     if (changed) notifyCore();
@@ -515,7 +552,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.6.0" &&
+          (await ha.call("geo_trigger/status")).version === "0.7.0" &&
           consumers.size > 0
         );
       } catch {
@@ -566,6 +603,7 @@ export function createRuntime({
       disconnect?.();
       clearTimeout(timer);
       clearInterval(cleanup);
+      clearTimeout(motionTimer);
       clearTimeout(saveTimer);
       await enqueue(() => persist());
       versions.clear();

@@ -5,13 +5,17 @@ import json
 import logging
 
 import aiohttp
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorEntity, SensorDeviceClass
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from . import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 ICONS = {
+    "speed": "mdi:speedometer",
+    "motion": "mdi:map-marker-path",
+    "driving": "mdi:car",
+    "driving_last_5_min": "mdi:car-clock",
     "open_request": "mdi:gate-open",
     "close_request": "mdi:gate",
     "proximity_zone": "mdi:map-marker-radius",
@@ -20,7 +24,7 @@ ICONS = {
 }
 
 
-class GeoSensor(SensorEntity):
+class GeoEntity:
     _attr_should_poll = False
     _attr_has_entity_name = True
     _attr_extra_state_attributes = {"geo_trigger": True}
@@ -35,7 +39,7 @@ class GeoSensor(SensorEntity):
 
     def __init__(self, row, connected):
         self.entity_id = row["id"]
-        self._attr_unique_id = self.entity_id.removeprefix("sensor.")
+        self._attr_unique_id = self.entity_id.split(".", 1)[1]
         self._attr_icon = ICONS[row["kind"]]
         device = row["device"]
         self._attr_device_info = dr.DeviceInfo(
@@ -44,6 +48,9 @@ class GeoSensor(SensorEntity):
             manufacturer="GeoTrigger",
             model=device.split("_", 1)[0].title(),
         )
+        if row["kind"] == "speed":
+            self._attr_device_class = SensorDeviceClass.SPEED
+            self._attr_native_unit_of_measurement = "km/h"
         self.apply(row, connected)
 
     def apply(self, row, connected):
@@ -51,20 +58,30 @@ class GeoSensor(SensorEntity):
         if row["place"]:
             name = f"{row['place']} · {name}"
         available = connected and row["value"] != "unavailable"
-        if (self.name, self.native_value, self.available) == (
+        if (self.name, getattr(self, "_value", None), self.available) == (
             name,
             row["value"],
             available,
         ):
             return
         self._attr_name = name
-        self._attr_native_value = row["value"]
+        self._value = row["value"]
+        self.set_value(self._value)
         self._attr_available = available
         if self._in_hass:
             self.async_write_ha_state()
 
 
+class GeoSensor(GeoEntity, SensorEntity):
+    def set_value(self, value):
+        self._attr_native_value = None if value == "unavailable" else value
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
+    entry.runtime_data["sensor"] = (GeoSensor, async_add_entities)
+
+
+def start_stream(hass, entry):
     registry = er.async_get(hass)
     devices = dr.async_get(hass)
     live = {}
@@ -74,7 +91,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         wanted = {row["id"] for row in rows}
         owners = {(DOMAIN, row["device"]) for row in rows}
         for item in er.async_entries_for_config_entry(registry, entry.entry_id):
-            if item.platform == DOMAIN and f"sensor.{item.unique_id}" not in wanted:
+            if item.platform == DOMAIN and f"{item.domain}.{item.unique_id}" not in wanted:
                 registry.async_remove(item.entity_id)
         for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
             if not owners.intersection(device.identifiers):
@@ -83,7 +100,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 )
         for key in live.keys() - wanted:
             del live[key]
-        new = []
+        new = {}
         # Clear the opposite request before publishing a new one.
         for row in sorted(rows, key=lambda r: r["value"] == "true"):
             key = row["id"]
@@ -97,10 +114,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 and registry.async_get(key) is None
             ):
                 hass.states.async_remove(key)
-            live[key] = GeoSensor(row, view["connected"])
-            new.append(live[key])
-        if new:
-            async_add_entities(new)
+            domain = key.split(".", 1)[0]
+            factory, add = entry.runtime_data[domain]
+            live[key] = factory(row, view["connected"])
+            new.setdefault(domain, []).append(live[key])
+        for domain, entities in new.items():
+            entry.runtime_data[domain][1](entities)
 
     async def listen():
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=45)
@@ -112,7 +131,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                     timeout=timeout,
                     read_bufsize=2**20,
                 ) as client:
-                    async with client.get("http://localhost/entities") as response:
+                    async with client.get("http://localhost/entities?motion=1") as response:
                         response.raise_for_status()
                         async for line in response.content:
                             if line.strip():

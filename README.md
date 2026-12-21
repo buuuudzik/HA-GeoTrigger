@@ -1,4 +1,4 @@
-# GeoTrigger 0.4.3
+# GeoTrigger 0.7.0
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -6,7 +6,20 @@
 
 Open **Guide** for entity IDs and a logbook automation tailored to the selected place and device.
 
-Add the repository, install GeoTrigger and open **Places**. Name a place, click the map and set the three radii in metres. In **Devices**, add a car or GPS tracker, select a position entity with numeric `latitude` and `longitude` attributes and check one or more places. Cars can use a destination with the same attributes, an occupancy sensor and a gear sensor. Enable D/P and destination checks separately for each link.
+Add the repository, install GeoTrigger and open **Places**. Name a place, click the map and set the three radii in metres. In **Devices**, add a car or GPS tracker, select a position entity with numeric `latitude` and `longitude` attributes or a `location` pair (latitude, longitude) and check one or more places. Cars can use a destination with the same attributes, an occupancy sensor and a gear sensor. Enable D/P and destination checks separately for each link.
+
+## GPS motion in 0.7.0
+
+Update the integration and restart Home Assistant Core. Each device gets one set of entities across all places. Replace `car_tesla` with the device prefix, for example `tracker_gps`.
+
+| Entity | Meaning |
+| --- | --- |
+| `sensor.car_tesla_speed` | Estimated average speed in km/h between GPS fixes |
+| `sensor.car_tesla_motion` | `stationary`, `walking` (up to 6 km/h) or `driving` (above 6 km/h) |
+| `binary_sensor.car_tesla_driving` | On above 6 km/h |
+| `binary_sensor.car_tesla_driving_last_5_min` | On for five minutes after the latest driving fix, including across restarts |
+
+The estimator uses straight-line displacement and HA update times. Movement within reported GPS accuracy (minimum 3 m) counts as stationary. Speeds above 300 km/h are discarded. Current readings require two valid fixes within two minutes and become unavailable on signal loss or after two minutes without an update. The five-minute indicator records detections only. Cycling and GPS drift can also look like driving. These estimates do not control gate requests.
 
 ## Home Assistant registry in 0.4.0
 
@@ -81,6 +94,8 @@ zone: Dom
 
 ## Polski
 
+Każdy samochód i lokalizator ma encje prędkości GPS, rodzaju ruchu, bieżącej jazdy oraz jazdy w ostatnich 5 minutach. Ruch do 6 km/h włącznie uznajemy za pieszy, szybszy za jazdę. Po 2 minutach bez pomiaru bieżące wskazania są niedostępne. Po aktualizacji integracji uruchom ponownie Home Assistant Core.
+
 W **Ustawieniach** ustawisz limit czasu żądań otwarcia i zamknięcia w pełnych minutach (domyślnie 15, minimum 1). Każde żądanie wygasa osobno, bez wysyłania przeciwnej komendy. Aktualizacje GPS i restart dodatku nie zerują licznika. Zmiana limitu obejmuje też aktywne żądania.
 
 ### Karty urządzenia i miejsca od 0.6.0
@@ -103,7 +118,7 @@ Do pierwszego połączenia działają starsze stany REST. Potem encjami zarządz
 
 W zakładce **Instrukcja** wybierz miejsce i urządzenie, aby zobaczyć identyfikatory encji i przykładową automatyzację YAML dla tego miejsca.
 
-Dodaj repozytorium przyciskiem u góry i uruchom GeoTrigger. W zakładce **Miejsca** utwórz Dom, kliknij mapę i ustaw trzy promienie. W **Urządzeniach** dodaj auto lub geolokalizator z encją pozycji (liczbowe atrybuty `latitude` i `longitude`). Zaznacz miejsca. Osobno dla każdego powiązania auta możesz włączyć D/P i wymagać celu w podanej tolerancji przy wjeździe w „near”. Cel wymaga tych samych atrybutów GPS. Podłączony czujnik obecności musi mieć stan `on`.
+Dodaj repozytorium przyciskiem u góry i uruchom GeoTrigger. W zakładce **Miejsca** utwórz Dom, kliknij mapę i ustaw trzy promienie. W **Urządzeniach** dodaj auto lub geolokalizator z encją pozycji (liczbowe atrybuty `latitude` i `longitude` lub para współrzędnych w `location`, np. z czujnika Geocoded location). Zaznacz miejsca. Osobno dla każdego powiązania auta możesz włączyć D/P i wymagać celu w podanej tolerancji przy wjeździe w „near”. Cel wymaga tych samych atrybutów GPS. Podłączony czujnik obecności musi mieć stan `on`.
 
 **Migracja do 0.3.0** wymaga zmiany automatyzacji z czasu UTC na przejście z `"false"` do `"true"` jak w YAML powyżej. Do jednej bramy użyj wspólnych sensorów `sensor.place_dom_open_request` i `sensor.place_dom_close_request`. Możesz też wybrać `sensor.place_dom_command` ze stanami `open`, `close`, `idle`. Sensory indywidualne, np. `sensor.car_tesla_place_dom_open_request`, pokazują żądania danego auta. Dotychczasowe miejsca o tej samej nazwie, środku i promieniach są scalane. Różne geometrie otrzymują numerowane nazwy. Sprawdź wtedy identyfikatory encji.
 
@@ -120,15 +135,19 @@ Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu
 
 ## Deutsch
 
+Jedes Auto und jeder Tracker meldet GPS-Geschwindigkeit, Bewegungsart, aktuelle Fahrt und Fahrten in den letzten 5 Minuten. Bis 6 km/h gilt Bewegung als Gehen, darüber als Fahren. Nach dem Integrationsupdate Home Assistant Core neu starten.
+
 Unter Einstellungen → Dashboard stehen YAML-Beispiele für Geräte und Orte. Die Karten zeigen Entfernung, Richtung, Ziel, Belegung und Gang. Nach dem Update der Integration Home Assistant Core neu starten.
 
 In den Einstellungen gilt für Öffnen und Schließen ein Zeitlimit in ganzen Minuten (Standard 15, mindestens 1). Jede Anforderung endet einzeln ohne Gegenbefehl.
 
 Integration in der App installieren und Core neu starten. Ohne YAML GeoTrigger unter Geräte & Dienste hinzufügen.
 
-Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen latitude und longitude und einen benannten Ort. Klicke auf die Karte und speichere drei Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und D/P im Innenkreis optional. Orte separat erstellen und Geräte zuordnen. Öffnen hat Vorrang. Den gemeinsamen Sensor von "false" auf "true" auslösen. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
+Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen `latitude` und `longitude` oder `location` und einen benannten Ort. Klicke auf die Karte und speichere drei Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und D/P im Innenkreis optional. Orte separat erstellen und Geräte zuordnen. Öffnen hat Vorrang. Den gemeinsamen Sensor von "false" auf "true" auslösen. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
 
 ## Español
+
+Cada coche y localizador indica velocidad GPS, tipo de movimiento, circulación actual y durante los últimos 5 minutos. Hasta 6 km/h se considera marcha a pie y por encima se considera conducción. Reinicia Home Assistant Core tras actualizar la integración.
 
 En Ajustes → Dashboard hay ejemplos YAML para dispositivos y lugares. Las tarjetas muestran distancia, dirección, destino, ocupación y marcha. Reinicia Home Assistant Core tras actualizar la integración.
 
@@ -136,9 +155,11 @@ En Ajustes, el límite de apertura y cierre se indica en minutos enteros (15 por
 
 Instala la integración en la aplicación y reinicia Core. Sin YAML, añade GeoTrigger en Dispositivos y servicios.
 
-Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, posición con atributos latitude y longitude y un lugar con nombre. Pulsa el mapa y guarda tres radios en metros. Entrar en «near» solicita abrir y salir de «inside» solicita cerrar. El coche admite presencia (on), tolerancia del destino al llegar y D/P dentro. Crea lugares y vincula dispositivos. Abrir tiene prioridad. Usa el cambio de "false" a "true" del sensor compartido. Consulta el YAML anterior. Trayectos muestra la ruta. En Ajustes encontrarás idioma, copia JSON y tarjetas. Para las tarjetas añade geo_trigger: a la configuración, reinicia Core y registra el módulo JS.
+Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, posición con atributos `latitude` y `longitude` o `location` y un lugar con nombre. Pulsa el mapa y guarda tres radios en metros. Entrar en «near» solicita abrir y salir de «inside» solicita cerrar. El coche admite presencia (on), tolerancia del destino al llegar y D/P dentro. Crea lugares y vincula dispositivos. Abrir tiene prioridad. Usa el cambio de "false" a "true" del sensor compartido. Consulta el YAML anterior. Trayectos muestra la ruta. En Ajustes encontrarás idioma, copia JSON y tarjetas. Para las tarjetas añade geo_trigger: a la configuración, reinicia Core y registra el módulo JS.
 
 ## Français
+
+Chaque voiture et traceur indique la vitesse GPS, le type de mouvement, la conduite actuelle et celle des 5 dernières minutes. Jusqu’à 6 km/h le mouvement correspond à la marche, au-delà à la conduite. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
 
 Les réglages du Dashboard proposent des exemples YAML par appareil et par lieu. Les cartes indiquent distance, direction, destination, présence et rapport. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
 
@@ -146,9 +167,11 @@ Dans les paramètres, réglez le délai en minutes entières (15 par défaut, mi
 
 Installez l’intégration dans l’application et redémarrez Core. Sans YAML, ajoutez GeoTrigger dans Appareils et services.
 
-Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou balise, une position avec les attributs latitude et longitude et un lieu nommé. Cliquez sur la carte et enregistrez les trois rayons en mètres. Entrer dans « near » demande l’ouverture, sortir de « inside » demande la fermeture. La voiture accepte la présence (on), la tolérance de destination à l’arrivée et D/P à l’intérieur. Créez des lieux et associez les appareils. L’ouverture est prioritaire. Utilisez le passage de "false" à "true" du capteur partagé. Voir le YAML ci-dessus. Trajets affiche le parcours. Réglages propose langue, sauvegarde JSON et cartes. Pour les cartes, ajoutez geo_trigger: à la configuration, redémarrez Core et enregistrez le module JS.
+Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou balise, une position avec les attributs `latitude` et `longitude` ou `location` et un lieu nommé. Cliquez sur la carte et enregistrez les trois rayons en mètres. Entrer dans « near » demande l’ouverture, sortir de « inside » demande la fermeture. La voiture accepte la présence (on), la tolérance de destination à l’arrivée et D/P à l’intérieur. Créez des lieux et associez les appareils. L’ouverture est prioritaire. Utilisez le passage de "false" à "true" du capteur partagé. Voir le YAML ci-dessus. Trajets affiche le parcours. Réglages propose langue, sauvegarde JSON et cartes. Pour les cartes, ajoutez geo_trigger: à la configuration, redémarrez Core et enregistrez le module JS.
 
 ## Italiano
+
+Ogni auto e localizzatore indica velocità GPS, tipo di movimento, guida attuale e negli ultimi 5 minuti. Fino a 6 km/h il movimento è considerato camminata, oltre tale soglia è considerato guida. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
 
 In Impostazioni → Dashboard trovi esempi YAML per dispositivo e luogo. Le schede mostrano distanza, direzione, destinazione, presenza e marcia. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
 
@@ -156,9 +179,11 @@ Nelle impostazioni, il limite per apertura e chiusura è in minuti interi (15 di
 
 Installa l’integrazione nell’app e riavvia Core. Senza YAML aggiungi GeoTrigger in Dispositivi e servizi.
 
-Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi latitude e longitude e un luogo con nome. Clicca sulla mappa e salva i tre raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e D/P all’interno. Crea luoghi e associa i dispositivi. L’apertura ha priorità. Usa il passaggio da "false" a "true" del sensore condiviso. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
+Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi `latitude` e `longitude` o `location` e un luogo con nome. Clicca sulla mappa e salva i tre raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e D/P all’interno. Crea luoghi e associa i dispositivi. L’apertura ha priorità. Usa il passaggio da "false" a "true" del sensore condiviso. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
 
 ## Português
+
+Cada automóvel e localizador indica a velocidade GPS, o tipo de movimento e a condução atual e nos últimos 5 minutos. Até 6 km/h considera-se caminhada e acima disso condução. Reinicie o Home Assistant Core após atualizar a integração.
 
 Em Definições → Dashboard há exemplos YAML por dispositivo e local. Os cartões mostram distância, direção, destino, presença e mudança. Reinicie o Home Assistant Core após atualizar a integração.
 
@@ -166,4 +191,4 @@ Nas definições, o limite para abertura e fecho é em minutos inteiros (15 por 
 
 Instale a integração na aplicação e reinicie o Core. Sem YAML, adicione GeoTrigger em Dispositivos e serviços.
 
-Adicione o repositório, instale e inicie o GeoTrigger. Escolha carro ou localizador, posição com atributos latitude e longitude e um local com nome. Clique no mapa e guarde os dois raios em metros. Entrar em «near» pede abertura, sair de «inside» pede fecho. No carro pode usar presença (on), tolerância do destino à chegada e D/P no interior. Crie locais e associe dispositivos. A abertura tem prioridade. Use a mudança de "false" para "true" do sensor partilhado. Veja o YAML acima. Percursos mostra o trajeto. Definições inclui idioma, cópia JSON e cartões. Para os cartões adicione geo_trigger: à configuração, reinicie o Core e registe o módulo JS.
+Adicione o repositório, instale e inicie o GeoTrigger. Escolha carro ou localizador, posição com atributos `latitude` e `longitude` ou `location` e um local com nome. Clique no mapa e guarde os dois raios em metros. Entrar em «near» pede abertura, sair de «inside» pede fecho. No carro pode usar presença (on), tolerância do destino à chegada e D/P no interior. Crie locais e associe dispositivos. A abertura tem prioridade. Use a mudança de "false" para "true" do sensor partilhado. Veja o YAML acima. Percursos mostra o trajeto. Definições inclui idioma, cópia JSON e cartões. Para os cartões adicione geo_trigger: à configuração, reinicie o Core e registe o módulo JS.

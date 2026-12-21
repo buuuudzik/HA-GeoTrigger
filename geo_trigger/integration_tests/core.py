@@ -42,7 +42,7 @@ async def run(home):
         devices = dr.async_get(hass)
         sensors = lambda: er.async_entries_for_config_entry(registry, entry.entry_id)
         owners = lambda: dr.async_entries_for_config_entry(devices, entry.entry_id)
-        await wait_for(lambda: len(sensors()) == 7)
+        await wait_for(lambda: len(sensors()) == 11)
         print([i.entity_id for i in sensors()])
         assert len(owners()) == 2 and all(
             i.device_id and i.unique_id for i in sensors()
@@ -75,12 +75,18 @@ async def run(home):
                 hass.states.get(request) and hass.states.get(request).state == "true"
             )
         )
-        assert len(sensors()) == 7
+        assert len(sensors()) == 11
         node.stdin.write(b"add\n")
-        await wait_for(lambda: len(sensors()) == 11 and len(owners()) == 3)
+        await wait_for(lambda: len(sensors()) == 19 and len(owners()) == 3)
         assert registry.async_get(
             "sensor.tracker_gps_place_dom_proximity_zone"
         ).device_id
+        node.stdin.write(b"move\n")
+        for device in ("car_tesla", "tracker_gps"):
+            await wait_for(lambda: hass.states.get(f"binary_sensor.{device}_driving").state == "on")
+            assert hass.states.get(f"binary_sensor.{device}_driving_last_5_min").state == "on"
+            assert hass.states.get(f"sensor.{device}_motion").state == "driving"
+            assert float(hass.states.get(f"sensor.{device}_speed").state) > 6
         node.stdin.write(b"clear\n")
         await wait_for(lambda: not sensors() and not owners())
         print("OK: migration, devices, live requests, reload, removal")

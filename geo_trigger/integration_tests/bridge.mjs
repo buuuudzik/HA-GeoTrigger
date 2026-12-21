@@ -43,6 +43,7 @@ sink.snapshot(
   [
     {
       entity_id: "device_tracker.test",
+      last_updated: new Date(Date.now() - 30000).toISOString(),
       state: "home",
       attributes: { latitude: 52, longitude: 21 },
     },
@@ -71,6 +72,15 @@ app.close();
 console.log("ready");
 for await (const line of createInterface({ input: process.stdin })) {
   if (line === "clear") await runtime.configure({ ...config, devices: [] });
+  else if (line === "move")
+    sink.event({ data: {
+      entity_id: "device_tracker.test",
+      new_state: {
+        state: "not_home",
+        last_updated: new Date().toISOString(),
+        attributes: { latitude: 52.002, longitude: 21 },
+      },
+    } });
   else if (line === "add")
     await runtime.configure({
       ...config,
