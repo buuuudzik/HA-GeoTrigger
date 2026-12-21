@@ -10,6 +10,11 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  play: "Play|Odtwórz|Abspielen|Reproducir|Lire|Riproduci|Reproduzir",
+  pause: "Pause|Pauza|Pause|Pausa|Pause|Pausa|Pausa",
+  overview: "Overview|Przegląd|Übersicht|Vista general|Vue d’ensemble|Panoramica|Visão geral",
+  playbackRate: "Playback speed|Tempo odtwarzania|Wiedergabetempo|Velocidad de reproducción|Vitesse de lecture|Velocità di riproduzione|Velocidade de reprodução",
+  routeTime: "Route time|Czas na trasie|Routenzeit|Hora de la ruta|Heure du trajet|Ora del percorso|Hora do percurso",
   far: "Far|Daleko|Fern|Lejos|Loin|Lontano|Longe",
   closeBy: "Near|Blisko|Nah|Cerca|Proche|Vicino|Perto",
   driving: "Driving|Jedzie|Fährt|En marcha|En route|In marcia|Em viagem",

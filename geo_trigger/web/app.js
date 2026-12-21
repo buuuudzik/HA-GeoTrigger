@@ -664,7 +664,14 @@ function historyView() {
     }
     const events = rows.slice().reverse();
     if (!events.length) return;
-    out.innerHTML = `<div id="route" class="map"></div><div class="row legend"><span>● ${tr("inside")}</span><span>● ${tr("near")}</span><span>● ${tr("horizon")}</span></div><div id="track"></div><input id="cursor" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div class="row" id="commands"></div>`;
+    out.innerHTML = `<div id="route" class="map"></div><div class="row legend"><span>● ${tr("inside")}</span><span>● ${tr("near")}</span><span>● ${tr("horizon")}</span></div><div class="row playback">
+      ${button("play", "▶ " + tr("play"), "primary")}
+      ${button("overview", tr("overview"))}
+      <div class="row rates" role="group" aria-label="${tr("playbackRate")}">
+        ${[0.5, 1, 2, 4].map(rate => `<button type="button" data-rate="${rate}" aria-pressed="${rate === 1}">${rate}×</button>`).join("")}
+      </div>
+      <output id="progress"></output>
+    </div><div id="track"></div><input id="cursor" aria-label="${tr("routeTime")}" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div class="row" id="commands"></div>`;
     if (result.markersOnly) $("#pages").append(tr("markersOnly"));
     const p = events.at(-1).place || data.config.devices.flatMap((d) =>
       linked(data.config, d).filter((place) => prefix(d, place) === filters.place),
@@ -693,7 +700,38 @@ function historyView() {
       fillOpacity: 1,
       radius: 9,
     }).addTo(map);
+    const overview = L.layerGroup().addTo(map);
+    const pins = new Map();
+    const play = $("#play"), normal = $("#overview");
+    const position = i => span ? events[i].time - first : i;
+    let index = 0, replay = false, running = false, rate = 1;
+    let frame, previous, elapsed = 0, visiblePin;
+    function hidePin() {
+      visiblePin?.remove();
+      visiblePin = null;
+    }
+    function pause() {
+      running = false;
+      cancelAnimationFrame(frame);
+      play.textContent = "▶ " + tr("play");
+    }
+    map.on("unload", pause);
+    function mode(active) {
+      replay = active;
+      normal.setAttribute("aria-pressed", String(!active));
+      $("#results").classList.toggle("replaying", active);
+      if (active) overview.remove();
+      else {
+        hidePin();
+        overview.addTo(map);
+      }
+    }
     function select(i) {
+      index = i;
+      elapsed = 0;
+      $("#progress").textContent = (i + 1) + " / " + events.length;
+      hidePin();
+      if (replay && pins.has(i)) visiblePin = pins.get(i).addTo(map);
       const r = events[i];
       cursor.value = span ? r.time - first : i;
       dot.setLatLng(r.pos).bringToFront();
@@ -702,7 +740,55 @@ function historyView() {
       $("#reading").innerHTML =
         `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.reason)}${outcome(r)} ${tr(r.status || "")}<code>${requestText(r)}</code>`;
     }
+    function tick(now) {
+      if (!running) return;
+      elapsed += Math.min(100, now - previous) * rate;
+      previous = now;
+      // Preserve event order, even for equal timestamps. Compress idle gaps.
+      const hold = pins.has(index) ? 2200 : 160;
+      const next = index + 1;
+      const travel = next < events.length
+        ? Math.min(900, Math.max(180, (events[next].time - events[index].time) / 60))
+        : 0;
+      if (elapsed >= hold) hidePin();
+      if (elapsed >= hold + travel) {
+        if (next === events.length) return pause();
+        select(next);
+      } else if (elapsed > hold && travel) {
+        cursor.value = position(index) +
+          (position(next) - position(index)) * (elapsed - hold) / travel;
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    play.onclick = () => {
+      if (running) return pause();
+      if (!replay || (index === events.length - 1 && !visiblePin)) {
+        mode(true);
+        select(index === events.length - 1 ? 0 : index);
+      }
+      running = true;
+      play.textContent = "Ⅱ " + tr("pause");
+      previous = performance.now();
+      frame = requestAnimationFrame(tick);
+    };
+    normal.onclick = () => {
+      pause();
+      mode(false);
+      select(index);
+    };
+    for (const option of document.querySelectorAll(".rates button")) {
+      option.onclick = () => {
+        rate = Number(option.dataset.rate);
+        for (const b of option.parentElement.children)
+          b.setAttribute("aria-pressed", String(b === option));
+      };
+    }
+    function seek(i) {
+      pause();
+      select(i);
+    }
     cursor.oninput = () => {
+      pause();
       const t = +cursor.value;
       let i = events.findIndex((r) => r.time - first >= t);
       if (
@@ -721,8 +807,8 @@ function historyView() {
           weight: 1,
           fillOpacity: 1,
         })
-          .addTo(map)
-          .on("click", () => select(i));
+          .addTo(overview)
+          .on("click", () => seek(i));
         return;
       }
       const label = r.cleared
@@ -741,8 +827,9 @@ function historyView() {
           iconAnchor: [40, r.action === "open" ? 38 : -10],
           html: '<span style="background:' + color + '">' + label + "</span>",
         }),
-      }).addTo(map);
-      pin.bindTooltip(stamp(r.time)).on("click", () => select(i));
+      }).addTo(overview);
+      pins.set(i, pin);
+      pin.bindTooltip(stamp(r.time)).on("click", () => seek(i));
       for (const parent of ["commands", "track"]) {
         const b = document.createElement("button");
         b.title = label + " · " + stamp(r.time);
@@ -757,10 +844,11 @@ function historyView() {
         else
           b.textContent =
             label + " · " + new Date(r.time).toLocaleTimeString(lang);
-        b.onclick = () => select(i);
+        b.onclick = () => seek(i);
         $("#" + parent).append(b);
       }
     });
+    mode(false);
     select(events.length - 1);
   }
   draw();

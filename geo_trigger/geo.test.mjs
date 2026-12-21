@@ -821,3 +821,47 @@ test("iPhone geocoded Location accepts arrays and text with line breaks", () => 
   assert.equal(point(fix("N/A")), null);
   assert.equal(point(fix([91, 21])), null);
 });
+
+test("D holds measured driving at zero for 60 s without rearming on repeated stops or P", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
+  let sink, rows;
+  const runtime = createRuntime({
+    file: (await mkdtemp(tmpdir() + "/geo-")) + "/state",
+    ha: { connect(x) { sink = x; } },
+  });
+  await runtime.configure(c);
+  await new Promise(resolve => runtime.subscribeEntities(view => {
+    rows = Object.fromEntries(view.entities.filter(x => x.motion).map(x => [x.kind, x.value]));
+    resolve();
+  }));
+  const event = (entity_id, value) => sink.event({ data: {
+    entity_id, new_state: { ...value, last_updated: new Date().toISOString() },
+  } });
+  const move = lat => {
+    t.mock.timers.tick(10000);
+    event(d.position, gps(lat));
+  };
+  sink.snapshot([{entity_id:d.position,...gps(52)}, {entity_id:d.gear,state:"D"}],null,{});
+  move(52);
+  assert.equal(rows.driving, "off");
+  move(52.001);
+  move(52.001);
+  assert.equal(rows.speed, 0);
+  assert.equal(rows.motion, "driving");
+  assert.equal(runtime.widgetView().statuses[0].driving, true);
+  move(52.001);
+  t.mock.timers.tick(49999);
+  assert.equal(rows.driving, "on");
+  t.mock.timers.tick(1);
+  assert.equal(rows.motion, "stationary");
+  assert.equal(runtime.widgetView().statuses[0].driving, false);
+  move(52.002);
+  move(52.002);
+  assert.equal(rows.driving, "on");
+  event(d.gear, {state:"P"});
+  assert.equal(rows.driving, "off");
+  t.mock.timers.tick(1000);
+  event(d.gear, {state:"drive"});
+  assert.equal(rows.driving, "off");
+  await runtime.stop();
+});

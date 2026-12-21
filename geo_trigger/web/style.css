@@ -376,3 +376,33 @@ geo-trigger-device[embedded], geo-trigger-zone[embedded] {
   border: 1px solid #dae4e9;
   border-radius: 14px;
 }
+
+.playback {
+  margin-bottom: 12px;
+  gap: 8px;
+}
+.playback button {
+  padding: 7px 12px;
+  font-size: 14px;
+}
+#play { min-width: 104px; }
+#overview[aria-pressed="true"] { border-color: #087667; }
+.rates {
+  background: #e6eff2;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 2px;
+}
+.rates button { padding: 4px 10px; }
+.rates [aria-pressed="true"] {
+  color: #075f54;
+  background: white;
+  box-shadow: 0 1px 3px #16324222;
+}
+#progress {
+  margin-left: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.replaying #commands { display: none; }
+.replaying #track { visibility: hidden; }

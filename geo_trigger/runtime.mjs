@@ -109,7 +109,7 @@ export function createRuntime({
     );
   function widgetStatuses() {
     return config.devices.flatMap((d) => {
-      const movement = connected ? motion.reading(d.position) : {};
+      const movement = connected ? motion.deviceReading(d) : {};
       const links = linked(config, d);
       const state = connected && d.destination ? states.get(d.destination) : null;
       const inactive = ["off", "idle", "none", "inactive"].includes(state?.state?.toLowerCase());
@@ -511,13 +511,15 @@ export function createRuntime({
       arbitrate(p, d, row);
       log(row);
     }
-    if (config.devices.some(d => d.position === key)) {
-      if (motion.observe(key, s)) scheduleSave();
+    if (s) states.set(key, s);
+    else states.delete(key);
+    const affected = config.devices.filter(d => d.position === key || d.gear === key);
+    if (affected.length) {
+      if (affected.some(d => d.position === key) && motion.observe(key, s)) scheduleSave();
+      for (const d of affected) motion.updateDrive(d, states, d.position === key);
       refreshMotion();
       changed = true;
     }
-    if (s) states.set(key, s);
-    else states.delete(key);
     if (changed) notifyCore();
   }
   const disconnect = ha.connect({

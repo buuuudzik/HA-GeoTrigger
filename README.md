@@ -18,10 +18,10 @@ Update the integration and restart Home Assistant Core. Each device gets one set
 | --- | --- |
 | `sensor.car_tesla_speed` | Estimated average speed in km/h between GPS fixes |
 | `sensor.car_tesla_motion` | `stationary`, `walking` (up to 6 km/h) or `driving` (above 6 km/h) |
-| `binary_sensor.car_tesla_driving` | On above 6 km/h |
+| `binary_sensor.car_tesla_driving` | On above 6 km/h or during a brief stop in D |
 | `binary_sensor.car_tesla_driving_last_5_min` | On for five minutes after the latest driving fix, including across restarts |
 
-The estimator uses straight-line displacement and HA update times. Movement within reported GPS accuracy (minimum 3 m) counts as stationary. Speeds above 300 km/h are discarded. Current readings require two valid fixes within two minutes and become unavailable on signal loss or after two minutes without an update. The five-minute indicator records detections only. Cycling and GPS drift can also look like driving. These estimates do not control gate requests.
+The estimator averages GPS segments over time using HA update timestamps. Short intervals are combined to reduce spikes. After detected driving, a car in D retains driving status at 0 km/h for up to 60 seconds. Leaving D ends the hold. Movement within reported GPS accuracy (minimum 3 m) counts as stationary. Speeds above 300 km/h are discarded. Current readings require two valid fixes within two minutes and become unavailable on signal loss or after two minutes without an update. The five-minute indicator records detections only. Cycling and GPS drift can also look like driving. These estimates do not control gate requests.
 
 ## Home Assistant registry in 0.4.0
 
@@ -98,7 +98,7 @@ zone: Dom
 
 Podczas jazdy samochód z obracającymi się kołami oznacza również lokalizator. Fale ciepła wskazują jazdę w ostatnich 5 minutach, niezależnie od temperatury silnika. Widżety pokazują prędkość i rodzaj ruchu. Bursztynowa etykieta pozostaje widoczna przez 5 minut od ostatniego wykrycia jazdy, również po zatrzymaniu lub utracie GPS.
 
-Każdy samochód i lokalizator ma encje prędkości GPS, rodzaju ruchu, bieżącej jazdy oraz jazdy w ostatnich 5 minutach. Ruch do 6 km/h włącznie uznajemy za pieszy, szybszy za jazdę. Po 2 minutach bez pomiaru bieżące wskazania są niedostępne. Po aktualizacji integracji uruchom ponownie Home Assistant Core.
+Każdy samochód i lokalizator ma encje prędkości GPS, rodzaju ruchu, bieżącej jazdy oraz jazdy w ostatnich 5 minutach. Ruch do 6 km/h włącznie uznajemy za pieszy, szybszy za jazdę. Po 2 minutach bez pomiaru bieżące wskazania są niedostępne. Po aktualizacji integracji uruchom ponownie Home Assistant Core. Krótkie odcinki GPS są uśredniane z uwzględnieniem czasu. Po wykryciu jazdy samochód na biegu D zachowuje status jazdy przy 0 km/h przez maksymalnie 60 sekund. Zmiana biegu kończy podtrzymanie.
 
 W **Ustawieniach** ustawisz limit czasu żądań otwarcia i zamknięcia w pełnych minutach (domyślnie 15, minimum 1). Każde żądanie wygasa osobno, bez wysyłania przeciwnej komendy. Aktualizacje GPS i restart dodatku nie zerują licznika. Zmiana limitu obejmuje też aktywne żądania.
 
@@ -141,7 +141,7 @@ Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu
 
 Drehende Räder zeigen Fahrt an, Wärmewellen eine Fahrt in den letzten 5 Minuten. Widgets zeigen Geschwindigkeit und Bewegung. Ein gelber Hinweis bleibt nach der letzten erkannten Fahrt 5 Minuten sichtbar.
 
-Jedes Auto und jeder Tracker meldet GPS-Geschwindigkeit, Bewegungsart, aktuelle Fahrt und Fahrten in den letzten 5 Minuten. Bis 6 km/h gilt Bewegung als Gehen, darüber als Fahren. Nach dem Integrationsupdate Home Assistant Core neu starten.
+Jedes Auto und jeder Tracker meldet GPS-Geschwindigkeit, Bewegungsart, aktuelle Fahrt und Fahrten in den letzten 5 Minuten. Bis 6 km/h gilt Bewegung als Gehen, darüber als Fahren. Nach dem Integrationsupdate Home Assistant Core neu starten. Kurze GPS-Abschnitte werden zeitlich gewichtet. Nach erkannter Fahrt bleibt der Fahrstatus bei 0 km/h in D bis zu 60 Sekunden aktiv. Ein Gangwechsel beendet diese Zeit.
 
 Unter Einstellungen → Dashboard stehen YAML-Beispiele für Geräte und Orte. Die Karten zeigen Entfernung, Richtung, Ziel, Belegung und Gang. Nach dem Update der Integration Home Assistant Core neu starten.
 
@@ -155,7 +155,7 @@ Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Au
 
 Las ruedas giran al circular. Las ondas de calor indican conducción en los últimos 5 minutos. Los widgets muestran velocidad y movimiento. El aviso ámbar se mantiene 5 minutos desde la última detección de conducción.
 
-Cada coche y localizador indica velocidad GPS, tipo de movimiento, circulación actual y durante los últimos 5 minutos. Hasta 6 km/h se considera marcha a pie y por encima se considera conducción. Reinicia Home Assistant Core tras actualizar la integración.
+Cada coche y localizador indica velocidad GPS, tipo de movimiento, circulación actual y durante los últimos 5 minutos. Hasta 6 km/h se considera marcha a pie y por encima se considera conducción. Reinicia Home Assistant Core tras actualizar la integración. Los tramos GPS cortos se ponderan por tiempo. Tras detectar la marcha, el coche en D conserva el estado de conducción a 0 km/h hasta 60 segundos o hasta cambiar de marcha.
 
 En Ajustes → Dashboard hay ejemplos YAML para dispositivos y lugares. Las tarjetas muestran distancia, dirección, destino, ocupación y marcha. Reinicia Home Assistant Core tras actualizar la integración.
 
@@ -169,7 +169,7 @@ Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, p
 
 Les roues tournent en roulant. Les vagues de chaleur signalent une conduite dans les 5 dernières minutes. Les widgets affichent la vitesse et le mouvement. Le badge orange reste visible 5 minutes après la dernière détection de conduite.
 
-Chaque voiture et traceur indique la vitesse GPS, le type de mouvement, la conduite actuelle et celle des 5 dernières minutes. Jusqu’à 6 km/h le mouvement correspond à la marche, au-delà à la conduite. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
+Chaque voiture et traceur indique la vitesse GPS, le type de mouvement, la conduite actuelle et celle des 5 dernières minutes. Jusqu’à 6 km/h le mouvement correspond à la marche, au-delà à la conduite. Redémarrez Home Assistant Core après la mise à jour de l’intégration. Les courts segments GPS sont pondérés par leur durée. Après détection de la conduite, le véhicule en D conserve cet état à 0 km/h pendant 60 secondes au maximum ou jusqu’au changement de rapport.
 
 Les réglages du Dashboard proposent des exemples YAML par appareil et par lieu. Les cartes indiquent distance, direction, destination, présence et rapport. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
 
@@ -183,7 +183,7 @@ Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou bal
 
 Le ruote girano durante la guida. Le onde di calore indicano la guida negli ultimi 5 minuti. I widget mostrano velocità e movimento. L’avviso ambra resta visibile per 5 minuti dopo l’ultimo rilevamento di guida.
 
-Ogni auto e localizzatore indica velocità GPS, tipo di movimento, guida attuale e negli ultimi 5 minuti. Fino a 6 km/h il movimento è considerato camminata, oltre tale soglia è considerato guida. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
+Ogni auto e localizzatore indica velocità GPS, tipo di movimento, guida attuale e negli ultimi 5 minuti. Fino a 6 km/h il movimento è considerato camminata, oltre tale soglia è considerato guida. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione. I brevi tratti GPS sono ponderati per durata. Dopo il rilevamento della guida, in D lo stato di guida a 0 km/h resta attivo per un massimo di 60 secondi o fino al cambio di marcia.
 
 In Impostazioni → Dashboard trovi esempi YAML per dispositivo e luogo. Le schede mostrano distanza, direzione, destinazione, presenza e marcia. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
 
@@ -197,7 +197,7 @@ Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore
 
 As rodas giram durante a condução. As ondas de calor indicam condução nos últimos 5 minutos. Os widgets mostram a velocidade e o movimento. O aviso âmbar permanece visível durante 5 minutos após a última deteção de condução.
 
-Cada automóvel e localizador indica a velocidade GPS, o tipo de movimento e a condução atual e nos últimos 5 minutos. Até 6 km/h considera-se caminhada e acima disso condução. Reinicie o Home Assistant Core após atualizar a integração.
+Cada automóvel e localizador indica a velocidade GPS, o tipo de movimento e a condução atual e nos últimos 5 minutos. Até 6 km/h considera-se caminhada e acima disso condução. Reinicie o Home Assistant Core após atualizar a integração. Os trechos curtos de GPS são ponderados pela duração. Após a deteção da condução, em D o estado de condução a 0 km/h mantém-se até 60 segundos ou até à mudança de marcha.
 
 Em Definições → Dashboard há exemplos YAML por dispositivo e local. Os cartões mostram distância, direção, destino, presença e mudança. Reinicie o Home Assistant Core após atualizar a integração.
 
