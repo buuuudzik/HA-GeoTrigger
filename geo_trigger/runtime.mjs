@@ -143,7 +143,7 @@ export function createRuntime({
               ? null : ({park:"P",drive:"D",reverse:"R",neutral:"N"})[gear] ?? (/^[pdrnbs][0-9]?$/.test(gear) ? gear.toUpperCase() : null),
           } : {}),
           ...movement,
-          entities: sources(d),
+          entities: [...sources(d), ...(d.speedEntity ? [d.speedEntity] : [])],
         };
       });
     });
@@ -209,6 +209,61 @@ export function createRuntime({
       command: holders.length ? "open" : active.length ? "close" : "idle",
     };
   }
+  // Only live transitions may authorize an unlock. Never restore these from disk.
+  const journeys = new Map(), entryEvents = new Map();
+  function entryEvent(sensor) {
+    const event = entryEvents.get(sensor);
+    if (!event || !sensor.startsWith("sensor.place_")) return event;
+    // A close from one car must never override another holder of the shared gate.
+    const otherOpen = places().some(({p, id}) =>
+      sensor === "sensor.place_" + slug(p.name) + "_open_request" &&
+      holds.get(id)?.action === "open" && id !== event.source);
+    return { kind: event.kind, time: event.time, otherOpen };
+  }
+  function carTransition(d, p, id, key, prev, now, result, time) {
+    if (d.type !== "car") return;
+    const trip = journeys.get(id);
+    const held = holds.get(id);
+    const driving = ["d", "drive"].includes(now.gear);
+    const parked = ["p", "park"].includes(now.gear);
+    const shift = p.drive && d.presence && now.present && key === d.gear &&
+      parked && ["d", "drive"].includes(prev.gear);
+    // A return across the inside boundary does not cross the outer approach ring.
+    if (key === d.position && now.zone === "inside" && prev.zone === "near" &&
+        trip?.left != null && time - trip.left <= 15000 && driving && d.presence && now.present && p.drive) {
+      result.reason = trip.arrived ? "arrival" : "D";
+      result.action = "open";
+    }
+    if (result.reason === "D" && held?.reason === "arrival" && trip?.arrived) {
+      // Maneuvering in the driveway must not replace the inbound trip.
+      result.reason = "sample";
+      delete result.action;
+    }
+    if (held?.reason === "arrival" && now.zone === "outside" && !now.empty) {
+      result.reason = "passed";
+      result.action = "close";
+    }
+    if (shift && now.zone === "near" &&
+        (held?.reason === "arrival" || (trip?.left != null && time - trip.left < 15000))) {
+      result.reason = "parkOutside";
+      result.action = "close";
+    }
+    const arrived = trip?.arrived && held?.reason === "arrival" &&
+      time < deadline(held);
+    const parkedHome = shift && now.zone === "inside" && arrived && result.reason === "P";
+    if (result.reason === "departure") {
+      journeys.set(id, { left: time, arrived: !!arrived });
+    } else if (result.reason === "arrival" && result.action === "open") {
+      journeys.set(id, { arrived: true });
+    } else if (!now.present || !now.pos || now.zone === "outside" ||
+               parked || result.reason === "D") {
+      journeys.delete(id);
+    }
+    if (!result.action) return;
+    const event = { kind: parkedHome ? "parkHome" : result.reason, time };
+    entryEvents.set("sensor." + id + "_open_request", event);
+    entryEvents.set("sensor.place_" + slug(p.name) + "_open_request", { ...event, source: id });
+  }
   const published = new Map();
   function publishGroup(p, row, attempt = 0) {
     if (native) return;
@@ -228,9 +283,11 @@ export function createRuntime({
       for (const value of ["false", "true"]) {
         for (const [sensor, state] of values) {
           if (stale()) return;
-          if (state !== value || published.get(sensor) === state) continue;
-          await publish(sensor, state);
-          published.set(sensor, state);
+          const event = entryEvent(sensor);
+          const signature = JSON.stringify([state, event]);
+          if (state !== value || published.get(sensor) === signature) continue;
+          await publish(sensor, state, event ? { auto_entry: event } : {});
+          published.set(sensor, signature);
         }
       }
       if (!stale() && published.get(groupSensor) !== command) {
@@ -295,7 +352,12 @@ export function createRuntime({
   }
   function expired(held, now, d, p) {
     if (held.reason === "arrival")
-      return now.zone === "inside" || now.zone === "outside" || now.empty;
+      return (now.zone === "inside" &&
+        !(d.type === "car" && p.drive && d.presence && now.present &&
+          ["d", "drive", "r", "reverse", "n", "neutral"].includes(now.gear))) ||
+        now.zone === "outside" || now.empty;
+    if (held.reason === "parkOutside")
+      return now.zone !== "near" || !["p", "park"].includes(now.gear);
     if (held.reason === "passed") return now.zone !== "outside";
     if (!now.present) return true;
     if (held.reason === "D" || held.reason === "P") {
@@ -359,6 +421,10 @@ export function createRuntime({
     const { rows, next } = motion.snapshot(config.devices);
     if (Number.isFinite(next)) {
       motionTimer = setTimeout(() => {
+        for (const d of config.devices) {
+          if (motion.remember(d)) scheduleSave();
+          motion.updateDrive(d, states, true);
+        }
         refreshMotion();
         notifyCore();
       }, Math.max(1, next - Date.now()));
@@ -390,6 +456,7 @@ export function createRuntime({
       for (const [kind, value] of Object.entries(values)) {
         entities.push({
           id: "sensor." + base + "_" + kind,
+          ...(kind === "open_request" ? { auto_entry: entryEvent("sensor." + base + "_open_request") } : {}),
           device,
           name,
           place,
@@ -422,6 +489,8 @@ export function createRuntime({
   }
   function sync() {
     versions.clear();
+    journeys.clear();
+    entryEvents.clear();
     published.clear();
     trends.clear();
     proximity.clear();
@@ -483,6 +552,7 @@ export function createRuntime({
         delete result.action;
       }
       const time = Date.now();
+      carTransition(d, p, id, key, prev, now, result, time);
       let trail = (trails.get(id) || []).filter((a) => time - a[2] < 900000);
       if (!now.pos) trail = [];
       else if (key === d.position || !trail.length)
@@ -498,6 +568,9 @@ export function createRuntime({
       )
         continue;
       const row = {
+        ...(result.action && d.type === "car" ? {
+          carEvent: entryEvent("sensor." + id + "_open_request")?.kind,
+        } : {}),
         trend: trends.get(id),
         place: p,
         time,
@@ -513,10 +586,14 @@ export function createRuntime({
     }
     if (s) states.set(key, s);
     else states.delete(key);
-    const affected = config.devices.filter(d => d.position === key || d.gear === key);
+    const affected = config.devices.filter(d => d.position === key || d.gear === key || d.speedEntity === key);
     if (affected.length) {
       if (affected.some(d => d.position === key) && motion.observe(key, s)) scheduleSave();
-      for (const d of affected) motion.updateDrive(d, states, d.position === key);
+      for (const d of affected) {
+        if (d.speedEntity === key) motion.updateSpeed(d, s);
+        if (motion.remember(d)) scheduleSave();
+        motion.updateDrive(d, states, d.position === key || d.speedEntity === key);
+      }
       refreshMotion();
       changed = true;
     }
@@ -556,7 +633,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.7.1" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.0" &&
           consumers.size > 0
         );
       } catch {

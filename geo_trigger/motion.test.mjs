@@ -39,3 +39,39 @@ test("short initial intervals do not flag driving, sustained 130 is retained", (
   assert.equal(fix(25, 650 / 9).speed, 0);
   assert.equal(fix(34, 650 / 9 + 100).speed, 40);
 });
+
+test("one compressed GPS interval does not double or triple the speed", () => {
+  const fix = route();
+  fix(0,0);
+  assert.equal(fix(9,100).speed,40);
+  assert.equal(fix(27,750).speed,40);
+  assert.equal(fix(36,850).speed,40);
+  assert.equal(fix(54,1500).speed,40);
+  assert.equal(fix(72,2150).speed,130);
+});
+
+test("measured speed takes precedence including zero without sharing driving state", () => {
+  const motion = new Motion();
+  const car = { type:"car", name:"A", position:"gps", speedEntity:"sensor.speed" };
+  const tracker = { type:"tracker", name:"B", position:"gps", speedEntity:"sensor.walk" };
+  const now = 1000000;
+  const speed = (d, state, unit) => {
+    motion.updateSpeed(d, {state, attributes:{unit_of_measurement:unit}}, now);
+    motion.remember(d, now);
+    return motion.deviceReading(d,now).speed;
+  };
+  assert.equal(speed(car,"10","m/s"),36);
+  assert.equal(speed(tracker,"0","km/h"),0);
+  assert.equal(motion.deviceReading(tracker,now).drivingLast5Min,false);
+  assert.equal(motion.deviceReading(car,now).drivingLast5Min,true);
+  assert.equal(speed(car,"25","mph"),40.23);
+  assert.equal(speed(car,"10,5",undefined),10.5);
+  assert.equal(speed(car,"-1","km/h"),null);
+  assert.equal(speed(car,"5","°C"),null);
+  assert.equal(speed(car,"unavailable","km/h"),null);
+  assert.equal(speed(car,"35","km/h"),35);
+  motion.observe("gps",{attributes:{latitude:52,longitude:21}},now+80000);
+  motion.observe("gps",{attributes:{latitude:52,longitude:21}},now+90000);
+  assert.equal(motion.deviceReading(car,now+119999).speed,35);
+  assert.equal(motion.deviceReading(car,now+120000).speed,0);
+});

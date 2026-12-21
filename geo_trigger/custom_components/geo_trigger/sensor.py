@@ -27,7 +27,11 @@ ICONS = {
 class GeoEntity:
     _attr_should_poll = False
     _attr_has_entity_name = True
-    _attr_extra_state_attributes = {"geo_trigger": True}
+    _event_attributes = {"geo_trigger": True}
+
+    @property
+    def extra_state_attributes(self):
+        return self._event_attributes
 
     _in_hass = False
 
@@ -58,12 +62,17 @@ class GeoEntity:
         if row["place"]:
             name = f"{row['place']} · {name}"
         available = connected and row["value"] != "unavailable"
-        if (self.name, getattr(self, "_value", None), self.available) == (
+        attributes = {"geo_trigger": True}
+        if row.get("auto_entry"):
+            attributes["auto_entry"] = row["auto_entry"]
+        if (self.name, getattr(self, "_value", None), self.available, self._event_attributes) == (
             name,
             row["value"],
             available,
+            attributes,
         ):
             return
+        self._event_attributes = attributes
         self._attr_name = name
         self._value = row["value"]
         self.set_value(self._value)

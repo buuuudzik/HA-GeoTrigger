@@ -69,6 +69,8 @@ async def run(home):
         node.stdin.write(b"d\n")
         await wait_for(lambda: hass.states.get(request).state == "true")
         assert hass.states.get("sensor.place_dom_command").state == "open"
+        assert hass.states.get(request).attributes["auto_entry"]["kind"] == "D"
+        assert hass.states.get("sensor.place_dom_open_request").attributes["auto_entry"]["kind"] == "D"
         assert await hass.config_entries.async_reload(entry.entry_id)
         await wait_for(
             lambda: (

@@ -21,6 +21,8 @@ Update the integration and restart Home Assistant Core. Each device gets one set
 | `binary_sensor.car_tesla_driving` | On above 6 km/h or during a brief stop in D |
 | `binary_sensor.car_tesla_driving_last_5_min` | On for five minutes after the latest driving fix, including across restarts |
 
+Cars and trackers accept an optional external speed entity. Its value, including zero, takes precedence for two minutes. Invalid or stale input falls back to GPS. Supported units include km/h (also assumed without a unit), m/s, mph and knots. The sensor must not be a GeoTrigger speed output. Large upward GPS jumps await a second measurement.
+
 The estimator averages GPS segments over time using HA update timestamps. Short intervals are combined to reduce spikes. After detected driving, a car in D retains driving status at 0 km/h for up to 60 seconds. Leaving D ends the hold. Movement within reported GPS accuracy (minimum 3 m) counts as stationary. Speeds above 300 km/h are discarded. Current readings require two valid fixes within two minutes and become unavailable on signal loss or after two minutes without an update. The five-minute indicator records detections only. Cycling and GPS drift can also look like driving. These estimates do not control gate requests.
 
 ## Home Assistant registry in 0.4.0
@@ -39,7 +41,7 @@ In **Settings**, set the timeout for open and close requests in whole minutes (d
 
 | Event | Lifetime |
 |---|---|
-| Enter near from farther away | Open through near and horizon until entering inside, leaving horizon or confirmed occupancy off. A jump straight to inside does not open. |
+| Enter near from farther away | Open through near and horizon. With gear mode and confirmed occupancy, keep open inside while driving until P. Parking in near during arrival closes the gate. A jump straight to inside does not open. |
 | Leave horizon before reaching inside | Close until returning within horizon. |
 | Occupancy switches to off in near or horizon during arrival | Release the arrival request without requesting close. Unknown occupancy alone never triggers close. |
 | D inside, gear mode enabled, occupancy sensor on | Open until leaving inside, P or loss of occupancy |
@@ -96,6 +98,10 @@ zone: Dom
 
 ## Polski
 
+W edycji auta lub lokalizatora można wybrać opcjonalną encję prędkości. Aktualny odczyt, także zero, ma pierwszeństwo. Po 2 minutach bez aktualizacji lub przy nieprawidłowym odczycie aplikacja korzysta z GPS. Jednostki obejmują km/h (także domyślnie), m/s, mph i węzły. Wybierz czujnik spoza GeoTrigger. Duże skoki szacowanej prędkości wymagają potwierdzenia kolejnym pomiarem.
+
+Od wersji 0.8.0 atrybut `auto_entry` sensora `*_open_request` auta i miejsca przekazuje zdarzenie dla AutoEntry 0.3.0. Zainstaluj ponownie obie integracje i zrestartuj HA Core. Do odryglowania po powrocie potrzebne są aktywna obecność, włączona obsługa D/P, rozpoznany przyjazd i zmiana D → P wewnątrz. Powrót z „near” do „inside” na D w ciągu 15 sekund od wyjazdu ponawia żądanie otwarcia.
+
 Podczas jazdy samochód z obracającymi się kołami oznacza również lokalizator. Fale ciepła wskazują jazdę w ostatnich 5 minutach, niezależnie od temperatury silnika. Widżety pokazują prędkość i rodzaj ruchu. Bursztynowa etykieta pozostaje widoczna przez 5 minut od ostatniego wykrycia jazdy, również po zatrzymaniu lub utracie GPS.
 
 Każdy samochód i lokalizator ma encje prędkości GPS, rodzaju ruchu, bieżącej jazdy oraz jazdy w ostatnich 5 minutach. Ruch do 6 km/h włącznie uznajemy za pieszy, szybszy za jazdę. Po 2 minutach bez pomiaru bieżące wskazania są niedostępne. Po aktualizacji integracji uruchom ponownie Home Assistant Core. Krótkie odcinki GPS są uśredniane z uwzględnieniem czasu. Po wykryciu jazdy samochód na biegu D zachowuje status jazdy przy 0 km/h przez maksymalnie 60 sekund. Zmiana biegu kończy podtrzymanie.
@@ -126,9 +132,9 @@ Dodaj repozytorium przyciskiem u góry i uruchom GeoTrigger. W zakładce **Miejs
 
 **Migracja do 0.3.0** wymaga zmiany automatyzacji z czasu UTC na przejście z `"false"` do `"true"` jak w YAML powyżej. Do jednej bramy użyj wspólnych sensorów `sensor.place_dom_open_request` i `sensor.place_dom_close_request`. Możesz też wybrać `sensor.place_dom_command` ze stanami `open`, `close`, `idle`. Sensory indywidualne, np. `sensor.car_tesla_place_dom_open_request`, pokazują żądania danego auta. Dotychczasowe miejsca o tej samej nazwie, środku i promieniach są scalane. Różne geometrie otrzymują numerowane nazwy. Sprawdź wtedy identyfikatory encji.
 
-- Sterowanie biegami wymaga czujnika obecności w stanie `on` i pozycji w `inside`. D wewnątrz podtrzymuje otwarcie do wyjazdu z „inside”, przełączenia na P lub utraty obecności. P utrzymuje zamknięcie podczas parkowania w „inside” do zmiany biegu lub utraty obecności.
+- Sterowanie biegami wymaga czujnika obecności w stanie `on`. D wewnątrz podtrzymuje otwarcie do wyjazdu z „inside”, przełączenia na P lub utraty obecności. P utrzymuje zamknięcie podczas parkowania w „inside” do zmiany biegu lub utraty obecności.
 - Jeśli w trakcie dojazdu auto wyjedzie poza „horizon”, żądanie zamknięcia pozostanie aktywne do powrotu w zasięg. Wyjście z auta w „near” lub „horizon” (czujnik `off`) tylko kończy żądanie otwarcia, bez żądania zamknięcia. Brak danych o obecności nie wywołuje zamknięcia.
-- Wjazd do „near” podtrzymuje otwarcie także przy powrocie do „horizon”. Wygasa ono po wjeździe do „inside”, wyjeździe poza „horizon” lub potwierdzonym wyjściu z auta. P poza „inside” nie kończy żądania. Bezpośredni skok GPS do „inside” nie wyzwala otwarcia.
+- Wjazd do „near” podtrzymuje otwarcie także przy powrocie do „horizon”. Przy włączonej obsłudze biegów i obecności żądanie trwa w „inside” do parkowania. D → P w „near” podczas dojazdu zamyka bramę bez odryglowania drzwi. Lokalizatory zwalniają otwarcie już w „inside”. Bezpośredni skok GPS do „inside” nie wyzwala otwarcia.
 - Wyjazd z „inside” podtrzymuje zamknięcie w pierścieniu „near”. Przeskoczenie całego pierścienia wygasza żądanie.
 - Gdy A wyjeżdża, a B nadal wymaga otwarcia, zamknięcie A pozostaje wyłączone. Wyjazd B może aktywować zamknięcie. Zablokowane żądanie nie jest odtwarzane. **Zwolnij** wygasza żądanie ręcznie. Utrata GPS w trakcie jazdy zachowuje żądanie przyjazdowe, ale wygasza żądania biegów i wyjazdu. Po ponownym połączeniu aplikacja weryfikuje zapisane żądania na podstawie aktualnej pozycji.
 - Stan bramy i zabezpieczenia fizyczne obsługuje system odbiorczy.

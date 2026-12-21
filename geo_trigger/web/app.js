@@ -348,6 +348,7 @@ function editor(d, index) {
     if (
       [
         "presence",
+        "speedEntity",
         "position",
         "gear",
         "destination",
@@ -366,6 +367,7 @@ function editor(d, index) {
     for (const k of [
       "name",
       "position",
+      "speedEntity",
       ...(car ? ["destination", "presence", "gear"] : []),
     ])
       field(
@@ -653,7 +655,7 @@ function historyView() {
       out.innerHTML = rows
         .map(
           (r, i) =>
-            `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination"].includes(r.reason) ? "⛔ " : ""}${tr(r.reason)}${outcome(r)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${requestText(r)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.trail?.length ? button("map" + i, "⌖ GPS") : ""}</div>`,
+            `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination"].includes(r.reason) ? "⛔ " : ""}${tr(r.carEvent === "parkHome" ? "parkHome" : r.reason)}${outcome(r)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${requestText(r)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.trail?.length ? button("map" + i, "⌖ GPS") : ""}</div>`,
         )
         .join("");
       rows.forEach((r, i) => {
@@ -738,7 +740,7 @@ function historyView() {
       if (!map.getBounds().contains(r.pos))
         map.panTo(r.pos, { animate: false });
       $("#reading").innerHTML =
-        `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.reason)}${outcome(r)} ${tr(r.status || "")}<code>${requestText(r)}</code>`;
+        `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.carEvent === "parkHome" ? "parkHome" : r.reason)}${outcome(r)} ${tr(r.status || "")}<code>${requestText(r)}</code>`;
     }
     function tick(now) {
       if (!running) return;
@@ -856,7 +858,7 @@ function historyView() {
 function showDetail(r) {
   dialog.innerHTML =
     title(esc(r.name), button("close", "×")) +
-    `<code>${esc(r.sensor)} ${esc(r.detail)}</code><p>${stamp(r.time)} · ${tr(r.reason)}${outcome(r)} · ${tr(r.zone)} ${meters(r.meters)} · ${tr("destination")} ${meters(r.target)} · ${tr("gear")} ${esc(r.gear || "—")}</p><div class="map"></div><input id="seek" type="range" min="0" max="${r.trail.length - 1}" value="${r.trail.length - 1}"><output></output>`;
+    `<code>${esc(r.sensor)} ${esc(r.detail)}</code><p>${stamp(r.time)} · ${tr(r.carEvent === "parkHome" ? "parkHome" : r.reason)}${outcome(r)} · ${tr(r.zone)} ${meters(r.meters)} · ${tr("destination")} ${meters(r.target)} · ${tr("gear")} ${esc(r.gear || "—")}</p><div class="map"></div><input id="seek" type="range" min="0" max="${r.trail.length - 1}" value="${r.trail.length - 1}"><output></output>`;
   dialog.showModal();
   $("#close").onclick = () => dialog.close();
   const { map } = mapView(dialog.querySelector(".map"), r.place, r.trail);

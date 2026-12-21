@@ -95,6 +95,7 @@ const words = {
   car: "Car|Samochód|Auto|Coche|Voiture|Auto|Carro",
   tracker:
     "GPS tracker|Geolokalizator|GPS-Tracker|Localizador GPS|Balise GPS|Localizzatore GPS|Localizador GPS",
+  speedEntity: "Speed entity (optional)|Encja prędkości (opcjonalnie)|Geschwindigkeitsentität (optional)|Entidad de velocidad (opcional)|Entité de vitesse (facultative)|Entità velocità (facoltativa)|Entidade de velocidade (opcional)",
   position: "Position|Pozycja|Position|Posición|Position|Posizione|Posição",
   destination:
     "Navigation destination|Cel nawigacji|Navigationsziel|Destino|Destination|Destinazione|Destino",
@@ -123,6 +124,8 @@ const words = {
   unknown:
     "No GPS baseline|Brak pozycji odniesienia|GPS-Referenz fehlt|Sin referencia GPS|Sans référence GPS|Senza riferimento GPS|Sem referência GPS",
   arrival: "Arrival|Przyjazd|Ankunft|Llegada|Arrivée|Arrivo|Chegada",
+  parkHome: "Parked after arrival|D → P po powrocie|Geparkt nach Ankunft|Aparcado al llegar|Stationnement au retour|Parcheggio al rientro|Estacionado no regresso",
+  parkOutside: "Parked outside|Parking przed bramą|Vor dem Tor geparkt|Aparcado fuera|Stationné devant le portail|Parcheggio esterno|Estacionado no exterior",
   passed: "Passed by|Przejazd obok|Vorbeifahrt|Paso de largo|Passage sans entrée|Passaggio senza ingresso|Passagem sem entrada",
   departure: "Departure|Wyjazd|Abfahrt|Salida|Départ|Partenza|Partida",
   sample: "Update|Odczyt|Messung|Lectura|Relevé|Lettura|Leitura",

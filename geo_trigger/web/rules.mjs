@@ -114,6 +114,11 @@ export function validate(c) {
     );
     devices.add(id);
     check(d.position && (d.type === "car" || sources(d).length === 1), "GPS");
+    if (d.speedEntity != null && d.speedEntity !== "") {
+      check(typeof d.speedEntity === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(d.speedEntity)
+        && !c.devices.some(x => d.speedEntity === "sensor." + x.type + "_" + slug(x.name) + "_speed"),
+        "Speed entity");
+    }
     for (const s of sources(d))
       check(typeof s === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(s), s);
     for (const p of linked(c, d)) {

@@ -4,16 +4,55 @@ const fresh = 120_000,
   windowMs = 300_000;
 const identity = (d) => d.type + "_" + slug(d.name);
 
+const recentKey = d => d.speedEntity ? identity(d) + ":" + d.speedEntity : d.position;
+const factors = new Map([
+  ["km/h", 1], ["kph", 1], ["kmh", 1], ["", 1], ["m/s", 3.6],
+  ["mph", 1.609344], ["mi/h", 1.609344], ["kn", 1.852], ["kt", 1.852],
+]);
+
+export function speedFix(state, now = Date.now()) {
+  const raw = String(state?.state ?? "").trim().replace(",", ".");
+  if (!/^\d+(?:\.\d+)?$/.test(raw)) return;
+  const unit = String(state.attributes?.unit_of_measurement ?? "").trim().toLowerCase();
+  const speed = Number(raw) * factors.get(unit);
+  const time = state.last_updated ? Date.parse(state.last_updated) : now;
+  if (!Number.isFinite(speed) || !Number.isFinite(time) || time > now + 5000 ||
+      now - time >= fresh) return;
+  return { speed: Math.round(speed * 100) / 100, time };
+}
+
 export class Motion {
   tracks = new Map();
   recent = new Map();
   driveUntil = new Map();
+  measured = new Map();
+
+  selected(d, now) {
+    const direct = this.measured.get(d.speedEntity);
+    if (direct && direct.time + fresh > now) return direct;
+    return this.tracks.get(d.position);
+  }
+
+  updateSpeed(d, state, now = Date.now()) {
+    const fix = speedFix(state, now);
+    if (fix) this.measured.set(d.speedEntity, fix);
+    else this.measured.delete(d.speedEntity);
+  }
+
+  remember(d, now = Date.now()) {
+    const fix = this.selected(d, now);
+    const key = recentKey(d);
+    if (!d.speedEntity || !fix || fix.time + fresh <= now || !(fix.speed > 6) ||
+        this.recent.get(key) >= fix.time) return false;
+    this.recent.set(key, fix.time);
+    return true;
+  }
 
   updateDrive(d, states, positionChanged, now = Date.now()) {
     if (d.type !== "car" || !d.gear) return;
     const id = identity(d);
     const gear = states.get(d.gear)?.state?.toLowerCase();
-    const fix = this.tracks.get(d.position);
+    const fix = this.selected(d, now);
     if (!["d", "drive"].includes(gear) || !fix || fix.time + fresh <= now) {
       this.driveUntil.delete(id);
       return;
@@ -27,7 +66,7 @@ export class Motion {
   }
 
   deviceReading(d, now = Date.now()) {
-    const result = this.reading(d.position, now);
+    const result = this.reading(recentKey(d), now, this.selected(d, now));
     const until = this.driveUntil.get(identity(d));
     if (result.speed === 0 && Number.isFinite(until) && until > now) {
       result.driving = true;
@@ -38,11 +77,17 @@ export class Motion {
 
   sync(devices, states) {
     this.driveUntil.clear();
+    this.measured.clear();
     const keys = new Set(devices.map((d) => d.position));
-    for (const map of [this.tracks, this.recent])
-      for (const key of map.keys()) if (!keys.has(key)) map.delete(key);
+    const recentKeys = new Set([...keys, ...devices.map(recentKey)]);
+    for (const key of this.recent.keys()) if (!recentKeys.has(key)) this.recent.delete(key);
+    for (const key of this.tracks.keys()) if (!keys.has(key)) this.tracks.delete(key);
     for (const key of keys) this.observe(key, states.get(key));
-    for (const d of devices) this.updateDrive(d, states, true);
+    for (const d of devices) {
+      if (d.speedEntity) this.updateSpeed(d, states.get(d.speedEntity));
+      this.remember(d);
+      this.updateDrive(d, states, true);
+    }
   }
 
   observe(key, state, now = Date.now()) {
@@ -100,7 +145,27 @@ export class Motion {
     }
     fix.segments = segments.slice(0, 64);
     if (duration < 2000) return false;
-    const speed = (length * 3600) / duration;
+    let speed = (length * 3600) / duration;
+    // A single late GPS update can compress a long trip into one interval.
+    // Wait for a second high interval before accepting a large upward jump.
+    const reference = prev.speed;
+    const jump = reference == null
+      ? segments.length === 1 && speed > 90
+      : speed > Math.max(55, reference * 1.65 + 10);
+    if (jump && !prev.pendingSpeed) {
+      fix.pendingSpeed = speed;
+      fix.speed = reference;
+      fix.segments = prev.segments;
+      fix.anchor = { pos: anchor.pos, time: anchor.time, accuracy: anchor.accuracy };
+      return false;
+    }
+    if (prev.pendingSpeed) {
+      const current = distance(prev.pos, pos) * 3600 / (time - prev.time);
+      if (current <= Math.max(55, (reference ?? 0) * 1.4 + 8)) {
+        speed = Math.min(speed, Math.max(current, reference ?? 0));
+        fix.segments = undefined;
+      }
+    }
     if (speed > 300) {
       delete fix.segments;
       return false;
@@ -111,8 +176,7 @@ export class Motion {
     return true;
   }
 
-  reading(key, now = Date.now()) {
-    const fix = this.tracks.get(key);
+  reading(key, now = Date.now(), fix = this.tracks.get(key)) {
     const speed = fix && fix.time + fresh > now ? (fix.speed ?? null) : null;
     const driving = speed === null ? null : speed > 6;
     return {
@@ -135,14 +199,14 @@ export class Motion {
     const rows = [];
     for (const d of devices) {
       const device = identity(d),
-        fix = this.tracks.get(d.position);
-      const until = this.recent.get(d.position) + windowMs;
+        fix = this.selected(d, now);
+      const until = this.recent.get(recentKey(d)) + windowMs;
       const { speed, motion, driving, drivingLast5Min } = this.deviceReading(d, now);
       const end = this.driveUntil.get(device);
       if (end > now) next = Math.min(next, end);
       if (speed !== null) next = Math.min(next, fix.time + fresh);
       if (until > now) next = Math.min(next, until);
-      else this.recent.delete(d.position);
+      else this.recent.delete(recentKey(d));
       const add = (domain, kind, value) =>
         rows.push({
           device,

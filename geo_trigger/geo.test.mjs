@@ -456,7 +456,7 @@ test("Core handoff stops REST writes across restarts and only sends derived stat
   await restored.stop();
   assert.deepEqual(calls, []);
 });
-test("arrival survives horizon and parking outside until exit, inside or loss of occupancy", async () => {
+test("arrival survives horizon, parking before the gate closes and occupancy loss clears", async () => {
   const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
   let sink;
   const r = createRuntime({
@@ -509,12 +509,15 @@ test("arrival survives horizon and parking outside until exit, inside or loss of
     1,
   );
   send(d.gear, { state: "p" });
-  check("open");
+  check("close");
+  assert.equal(r.history().rows[0].reason, "parkOutside");
   send(d.presence, { state: "unavailable" });
-  check("open");
+  check("close");
   send(d.presence, { state: "off" });
+  check("close");
+  send(d.gear, { state: "d" });
   check("idle");
-  assert.equal(r.history().rows[0].cleared, "open");
+  assert.equal(r.history().rows[0].cleared, "close");
   move(52.005);
   check("idle");
   move(52.02);
@@ -535,7 +538,10 @@ test("arrival survives horizon and parking outside until exit, inside or loss of
   check("idle");
   move(52.001);
   move(52);
-  check("idle");
+  check("open");
+  send(d.gear, { state: "p" });
+  check("close");
+  assert.equal(r.history().rows[0].carEvent, "parkHome");
   send(d.gear, { state: "d" });
   check("open");
   move(null);
@@ -864,4 +870,74 @@ test("D holds measured driving at zero for 60 s without rearming on repeated sto
   event(d.gear, {state:"drive"});
   assert.equal(rows.driving, "off");
   await runtime.stop();
+});
+
+test("typed car events reach individual and group pairs; crossing back restores arrival", async(t) => {
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:1000000});
+  let sink, view;
+  const r = createRuntime({
+    file:(await mkdtemp(tmpdir()+"/geo-"))+"/state",
+    ha:{connect(x){sink=x;}},
+  });
+  t.after(() => r.stop());
+  await r.configure(c);
+  await new Promise(resolve => r.subscribeEntities(v => {view=v; resolve();}));
+  sink.snapshot([
+    {entity_id:d.position,...gps(52)},
+    {entity_id:d.destination,...gps(52)},
+    {entity_id:d.gear,state:"p"},
+    {entity_id:d.presence,state:"on"},
+  ],null,{});
+  function send(entity_id,new_state) {
+    t.mock.timers.tick(1000);
+    sink.event({data:{entity_id,new_state}});
+  }
+  const move = lat => send(d.position,gps(lat));
+  const shift = state => send(d.gear,{state});
+  function expect(kind, open) {
+    for (const id of ["sensor.place_dom","sensor.car_lodz_1_place_dom"]) {
+      const row = view.entities.find(r=>r.id===id+"_open_request");
+      assert.equal(row.auto_entry?.kind,kind);
+      assert.equal(row.value,String(open));
+    }
+  }
+  shift("d"); expect("D",true);
+  shift("p"); expect("P",false);
+  shift("d"); move(52.001); expect("departure",false);
+  move(52.02); move(52.001); expect("arrival",true);
+  move(52); expect("arrival",true);
+  move(52.001); expect("departure",false);
+  t.mock.timers.tick(11000);
+  move(52); expect("arrival",true);
+  shift("p"); expect("parkHome",false);
+  shift("d"); move(52.001); move(52.02); move(52.001);
+  shift("p"); expect("parkOutside",false);
+  move(52); shift("d"); shift("p"); expect("P",false);
+});
+
+test("car and tracker speed inputs update independently without triggering location rules", async (t) => {
+  let sink, live;
+  const r=createRuntime({
+    file:(await mkdtemp(tmpdir()+"/geo-"))+"/state",
+    ha:{connect(x){sink=x;}},
+  });
+  t.after(()=>r.stop());
+  const car={...d,speedEntity:"sensor.actual"};
+  const tracker={type:"tracker",name:"GPS",position:d.position,speedEntity:"sensor.mobile",
+    places:[{...p,navigate:false,drive:false}]};
+  assert.throws(()=>validate({...c,devices:[{...car,speedEntity:"sensor.car_lodz_1_speed"}]}));
+  await r.configure({...c,devices:[car,tracker]});
+  await new Promise(resolve=>r.subscribeEntities(v=>{live=v;resolve();}));
+  sink.snapshot([{entity_id:d.position,...gps(52)}, {entity_id:d.gear,state:"D"}],null,{});
+  const update=(entity_id,state)=>sink.event({data:{entity_id,new_state:{state,attributes:{unit_of_measurement:"km/h"}}}});
+  update(car.speedEntity,"45");
+  update(tracker.speedEntity,"4");
+  const speed=id=>live.entities.find(x=>x.id===id).value;
+  assert.equal(speed("sensor.car_lodz_1_speed"),45);
+  assert.equal(speed("sensor.tracker_gps_speed"),4);
+  update(car.speedEntity,"0");
+  assert.equal(speed("sensor.car_lodz_1_speed"),0);
+  assert.equal(speed("binary_sensor.car_lodz_1_driving"),"on");
+  assert.equal(r.panel().groups[0].command,"idle");
+  assert.ok(r.widgetView().statuses[0].entities.includes(car.speedEntity));
 });
