@@ -60,7 +60,16 @@ For every car and tracker, the app also publishes:
 
 **Journey log** defaults to the last 60 minutes and opens on a map with command markers and a time slider. **Today** uses local midnight through 23:59. **Last trip** searches all retained entries for the selected device and place, from entering horizon through the first outside fix, or through the latest record if no exit was observed. Choose the place, local start and end times (inclusive minutes), or switch to List. The horizon filter starts enabled. Use ↻ to refresh. The app migrates existing entries to SQLite on first start. Settings shows the database size and retention periods (30 days for GPS and 90 days for requests by default). GPS coordinates and trails expire even on retained requests. Cleanup runs on startup, hourly and when settings are saved. Stationary repeats are skipped for up to 15 minutes. The map and list show up to 1,000 records per page. Open GPS to replay up to 60 points in the preceding 15 minutes. Map tiles come from OpenStreetMap, which receives the IP and tile area. **Settings** includes language, JSON configuration backup and drag-and-drop restore. History is excluded.
 
-For optional read-only cards, register `/local/geo_trigger/geo-trigger.js` as a dashboard JavaScript module. Settings checks the files and running integration separately. Each ordinary user needs read permission on every source of a displayed device. Admin-only mode hides both cards from ordinary users.
+For optional read-only cards, register `/local/geo_trigger/geo-trigger.js` as a dashboard JavaScript module. Settings checks the files and running integration separately. Each ordinary user needs read permission on every source of a displayed device. Admin-only mode hides all cards from ordinary users.
+
+### Device and place cards (0.6.0)
+
+Update the integration and restart Home Assistant Core. Refresh the dashboard. **Settings → Dashboard** shows examples and YAML for your configured devices and places. **Devices** and **Places** show the same live cards. A device card shows its distance and direction relative to each linked place. Add an optional `zone` to show just one. A place card lists all linked devices. Each band represents a configured zone, so widths are not to scale. A destination within the configured tolerance is shown by place name. An unmatched GPS destination is shown as another destination. Missing data is distinguished from a known empty car or an inactive route.
+
+```yaml
+type: custom:geo-trigger-device
+device_id: car_tesla
+```
 
 ```yaml
 type: custom:geo-trigger
@@ -73,6 +82,16 @@ zone: Dom
 ## Polski
 
 W **Ustawieniach** ustawisz limit czasu żądań otwarcia i zamknięcia w pełnych minutach (domyślnie 15, minimum 1). Każde żądanie wygasa osobno, bez wysyłania przeciwnej komendy. Aktualizacje GPS i restart dodatku nie zerują licznika. Zmiana limitu obejmuje też aktywne żądania.
+
+### Karty urządzenia i miejsca od 0.6.0
+
+Zaktualizuj integrację w ustawieniach dodatku, zrestartuj Home Assistant Core i odśwież dashboard. W **Ustawieniach → Dashboard** znajdziesz przykłady i gotowy YAML dla swoich urządzeń i miejsc. Bieżące dane zobaczysz w **Urządzeniach** i **Miejscach**.
+
+![Przykład kart urządzenia i miejsca](screenshots/widgets-pl.png)
+
+Karta urządzenia pokazuje odległość od każdego przypisanego miejsca. Opcjonalne pole `zone` ogranicza widok do jednego miejsca. Karta miejsca pokazuje wszystkie przypisane urządzenia. Kierunek wynika ze zmiany odległości między pomiarami GPS. Kolorowe odcinki odpowiadają strefom, a ich szerokość jest umowna.
+
+Cel nawigacji z odczytem GPS otrzymuje nazwę najbliższego przypisanego miejsca w granicach ustawionej tolerancji. Pozostałe cele mają opis „Inny cel”. Brak odczytu obecności lub biegu oznacza kreska. Karty wymagają uprawnień odczytu wszystkich źródeł urządzenia.
 
 ### Rejestr urządzeń i encji od 0.4.0
 
@@ -101,6 +120,8 @@ Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu
 
 ## Deutsch
 
+Unter Einstellungen → Dashboard stehen YAML-Beispiele für Geräte und Orte. Die Karten zeigen Entfernung, Richtung, Ziel, Belegung und Gang. Nach dem Update der Integration Home Assistant Core neu starten.
+
 In den Einstellungen gilt für Öffnen und Schließen ein Zeitlimit in ganzen Minuten (Standard 15, mindestens 1). Jede Anforderung endet einzeln ohne Gegenbefehl.
 
 Integration in der App installieren und Core neu starten. Ohne YAML GeoTrigger unter Geräte & Dienste hinzufügen.
@@ -108,6 +129,8 @@ Integration in der App installieren und Core neu starten. Ohne YAML GeoTrigger u
 Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen latitude und longitude und einen benannten Ort. Klicke auf die Karte und speichere drei Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und D/P im Innenkreis optional. Orte separat erstellen und Geräte zuordnen. Öffnen hat Vorrang. Den gemeinsamen Sensor von "false" auf "true" auslösen. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
 
 ## Español
+
+En Ajustes → Dashboard hay ejemplos YAML para dispositivos y lugares. Las tarjetas muestran distancia, dirección, destino, ocupación y marcha. Reinicia Home Assistant Core tras actualizar la integración.
 
 En Ajustes, el límite de apertura y cierre se indica en minutos enteros (15 por defecto, mínimo 1). Cada solicitud caduca por separado sin enviar la orden contraria.
 
@@ -117,6 +140,8 @@ Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, p
 
 ## Français
 
+Les réglages du Dashboard proposent des exemples YAML par appareil et par lieu. Les cartes indiquent distance, direction, destination, présence et rapport. Redémarrez Home Assistant Core après la mise à jour de l’intégration.
+
 Dans les paramètres, réglez le délai en minutes entières (15 par défaut, minimum 1). Chaque demande d’ouverture ou de fermeture expire séparément sans commande inverse.
 
 Installez l’intégration dans l’application et redémarrez Core. Sans YAML, ajoutez GeoTrigger dans Appareils et services.
@@ -125,6 +150,8 @@ Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou bal
 
 ## Italiano
 
+In Impostazioni → Dashboard trovi esempi YAML per dispositivo e luogo. Le schede mostrano distanza, direzione, destinazione, presenza e marcia. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione.
+
 Nelle impostazioni, il limite per apertura e chiusura è in minuti interi (15 di default, minimo 1). Ogni richiesta scade separatamente senza inviare il comando opposto.
 
 Installa l’integrazione nell’app e riavvia Core. Senza YAML aggiungi GeoTrigger in Dispositivi e servizi.
@@ -132,6 +159,8 @@ Installa l’integrazione nell’app e riavvia Core. Senza YAML aggiungi GeoTrig
 Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi latitude e longitude e un luogo con nome. Clicca sulla mappa e salva i tre raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e D/P all’interno. Crea luoghi e associa i dispositivi. L’apertura ha priorità. Usa il passaggio da "false" a "true" del sensore condiviso. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
 
 ## Português
+
+Em Definições → Dashboard há exemplos YAML por dispositivo e local. Os cartões mostram distância, direção, destino, presença e mudança. Reinicie o Home Assistant Core após atualizar a integração.
 
 Nas definições, o limite para abertura e fecho é em minutos inteiros (15 por padrão, mínimo 1). Cada pedido expira separadamente sem enviar o comando contrário.
 

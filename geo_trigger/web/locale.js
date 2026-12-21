@@ -10,6 +10,17 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  far: "Far|Daleko|Fern|Lejos|Loin|Lontano|Longe",
+  closeBy: "Near|Blisko|Nah|Cerca|Proche|Vicino|Perto",
+  occupied: "Occupied|Ktoś w aucie|Besetzt|Ocupado|Occupé|Occupata|Ocupado",
+  vacant: "Empty|Puste auto|Leer|Vacío|Vide|Vuota|Vazio",
+  elsewhere: "Other destination|Inny cel|Anderes Ziel|Otro destino|Autre destination|Altra destinazione|Outro destino",
+  inactive: "No route|Brak trasy|Keine Route|Sin ruta|Aucun trajet|Nessun percorso|Sem rota",
+  unconfigured: "Not configured|Nie skonfigurowano|Nicht konfiguriert|Sin configurar|Non configuré|Non configurato|Não configurado",
+  deviceCard: "Device card|Karta urządzenia|Gerätekarte|Tarjeta de dispositivo|Carte de l’appareil|Scheda dispositivo|Cartão de dispositivo",
+  placeCard: "Place card|Karta miejsca|Ortskarte|Tarjeta de lugar|Carte du lieu|Scheda luogo|Cartão do local",
+  noGPS: "No GPS fix|Brak pozycji GPS|Kein GPS-Signal|Sin posición GPS|Position GPS inconnue|Posizione GPS assente|Sem posição GPS",
+  selectPlace: "Link a place first|Najpierw przypisz miejsce|Zuerst Ort zuweisen|Asigna un lugar|Associez un lieu|Associa un luogo|Associe um local",
   gpsDays: "GPS history (days)|Historia GPS (dni)|GPS-Verlauf (Tage)|Historial GPS (días)|Historique GPS (jours)|Cronologia GPS (giorni)|Histórico GPS (dias)",
   requestDays: "Request history (days)|Historia żądań (dni)|Anfragen (Tage)|Solicitudes (días)|Demandes (jours)|Richieste (giorni)|Pedidos (dias)",
   markersOnly: "Over 10,000 fixes. Narrow the date range to see the route.|Ponad 10 000 odczytów. Zawęź zakres dat, aby zobaczyć linię trasy.|Über 10.000 Punkte. Zeitraum für die Route verkürzen.|Más de 10 000 puntos. Acorta el intervalo para ver la ruta.|Plus de 10 000 points. Réduisez la période pour voir le trajet.|Oltre 10.000 punti. Riduci il periodo per vedere il percorso.|Mais de 10 000 pontos. Reduza o intervalo para ver o percurso.",

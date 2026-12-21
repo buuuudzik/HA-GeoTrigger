@@ -108,23 +108,25 @@ function render() {
     data.config.devices
       .map(
         (d, i) =>
-          `<article>${title((d.type === "car" ? "🚙 " : "📍 ") + esc(d.name), button("edit" + i, "✎ " + tr("edit")))}<p>${esc(d.position)}</p>${linked(
-            data.config,
-            d,
-          )
-            .map((p) => {
-              const id = prefix(d, p),
-                s = data.live.find((x) => x.id === id);
-              return `<div class="line"><div class="row"><strong class="grow">${esc(p.name)}</strong>${meters(s.meters)} <span class="badge">${tr(data.connected ? s.zone : "unknown")} · ${tr(data.connected ? (s.trend === "unknown" ? "noTrend" : s.trend) : "unknown")}</span></div>${["open", "close"].map((a) => "<code>sensor." + id + "_" + a + "_request</code>").join("")}<code>sensor.${id}_proximity_zone</code><code>sensor.${id}_proximity_trend</code></div>`;
-            })
-            .join("")}</article>`,
+          `<article>${title((d.type === "car" ? "🚙 " : "📍 ") + esc(d.name), button("edit" + i, "✎ " + tr("edit")))}
+          ${d.places.length ? `<geo-trigger-device embedded id="deviceCard${i}"></geo-trigger-device>` : `<p>${tr("selectPlace")}</p>`}
+          <details class="entity-list"><summary>${esc(d.position)}</summary>${linked(data.config,d).map(p => {
+            const id = prefix(d,p);
+            return ["open_request","close_request","proximity_zone","proximity_trend"]
+              .map(key => "<code>sensor." + id + "_" + key + "</code>").join("");
+          }).join("")}</details></article>`,
       )
       .join("");
   for (const type of ["car", "tracker"])
     $("#" + type).onclick = () => editor({ type, name: "", places: [] });
-  data.config.devices.forEach(
-    (d, i) => ($("#edit" + i).onclick = () => editor(structuredClone(d), i)),
-  );
+  data.config.devices.forEach((d, i) => {
+    $("#edit" + i).onclick = () => editor(structuredClone(d), i);
+    const card = $("#deviceCard" + i);
+    if (card) {
+      card.setConfig({device_id: d.type + "_" + slug(d.name)});
+      card.showDemo(data, lang);
+    }
+  });
   if (!data.config.devices.length) {
     main.insertAdjacentHTML(
       "beforeend",
@@ -231,6 +233,7 @@ function placesView() {
         );
         return `<article>${title("⌖ " + esc(p.name), button("place" + i, "✎ " + tr("edit")))}
  <div class="row"><span class="badge">${tr(g.command)}</span>${esc(g.holders.join(", "))}</div>
+ ${list.length ? `<geo-trigger-zone embedded id="zoneCard${i}"></geo-trigger-zone>` : ""}
  <p>${["inside", "near", "horizon"].map((k) => tr(k) + " " + meters(p[k])).join(" · ")}</p>
  ${["open_request", "close_request", "command"].map((k) => "<code>sensor.place_" + slug(p.name) + "_" + k + "</code>").join("")}
  <h3>${tr("devices")}</h3>${
@@ -238,12 +241,19 @@ function placesView() {
      .map((d) => {
        const id = prefix(d, p),
          live = data.live.find((s) => s.id === id);
-       return `<div class="row line"><strong class="grow">${esc(d.name)}</strong>${tr(live.zone)} · ${meters(live.meters)} ${live.holding ? '<span class="badge">' + tr(live.holding) + "</span>" + button("release_" + id, tr("released")) : ""}${button("history_" + id, "⌖ " + tr("logs"))}</div>`;
+       return `<div class="row line"><strong class="grow">${esc(d.name)}</strong>${live.holding ? '<span class="badge">' + tr(live.holding) + "</span>" + button("release_" + id, tr("released")) : ""}${button("history_" + id, "⌖ " + tr("logs"))}</div>`;
      })
      .join("") || tr("empty")
  }</article>`;
       })
       .join("");
+  data.config.places.forEach((p, i) => {
+    const card = $("#zoneCard" + i);
+    if (card) {
+      card.setConfig({zone: p.name});
+      card.showDemo(data, lang);
+    }
+  });
   $("#newPlace").onclick = () =>
     editor({ type: "place", places: [newPlace()] });
   data.config.places.forEach(
@@ -787,7 +797,17 @@ async function settings() {
  <small>${tr("retentionHint")}</small>
  <label><input type="checkbox" id="admin" ${c.widgetsAdminOnly ? "checked" : ""}> ${tr("admin")}</label>${button("apply", tr("save"), "primary")}</article>
  <article><h3>${tr("backup")}</h3><p>${hint(lang, "backup")}</p><a download="GeoTrigger.json" href="data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(c, null, 2))}">↓ JSON</a><label class="drop">↑ ${tr("restore")}<input type="file" accept=".json"></label></article>
- <article><h3>Home Assistant · GeoTrigger</h3><p id="versions"></p>${button("install", tr("install"))}<p>${tr("registryHelp")}</p></article><article><h3>Dashboard</h3><geo-trigger></geo-trigger><code>/local/geo_trigger/geo-trigger.js</code><code>type: custom:geo-trigger</code><code>type: custom:geo-trigger-zone<br>zone: Dom</code></article><a target="_blank" rel="noopener" href="https://buymeacoffee.com/buuuudzik">☕ Buy me a coffee</a>`;
+ <article><h3>Home Assistant · GeoTrigger</h3><p id="versions"></p>${button("install", tr("install"))}<p>${tr("registryHelp")}</p></article><article><h3>Dashboard</h3><code>/local/geo_trigger/geo-trigger.js</code><code>type: custom:geo-trigger</code>
+ <div class="grid widget-examples">
+ <div><h3>${tr("deviceCard")}</h3><geo-trigger-device></geo-trigger-device>
+ ${(c.devices.length ? c.devices : [{ name:"Tesla", type:"car" }]).map(d =>
+   `<pre>type: custom:geo-trigger-device
+device_id: ${d.type}_${slug(d.name)}</pre>`).join("")}</div>
+ <div><h3>${tr("placeCard")}</h3><geo-trigger-zone></geo-trigger-zone>
+ ${(c.places.length ? c.places : [{ name:"Dom" }]).map(p =>
+   `<pre>type: custom:geo-trigger-zone
+zone: ${esc(JSON.stringify(p.name))}</pre>`).join("")}</div>
+ </div></article><a target="_blank" rel="noopener" href="https://buymeacoffee.com/buuuudzik">☕ Buy me a coffee</a>`;
   customSelect($("#lang"));
   $("#apply").onclick = () =>
     save({
@@ -812,13 +832,15 @@ async function settings() {
     restore(e.dataTransfer.files[0]);
   };
   $(".drop input").onchange = (e) => restore(e.target.files[0]);
-  $("geo-trigger").showDemo(
-    {
-      connected: true,
-      statuses: [{ name: "Demo · " + tr("car"), value: "near" }],
-    },
-    lang,
-  );
+  const example = { device: "Tesla", deviceId:"car_tesla", kind:"car", zone:"Dom",
+    value:"near", meters:130, progress:0.6, trend:"approaching", gear:"D",
+    navigation:"matched", destinationName:"Dom", occupied:true };
+  for (const [tag, config] of [["geo-trigger-device", {device:"Tesla"}], ["geo-trigger-zone", {zone:"Dom"}]]) {
+    const card = $(tag);
+    card.setConfig({...config, title:"Demo · " + (config.zone ?? config.device)});
+    card.showDemo({connected:true, statuses:[example, {device:"GPS", deviceId:"tracker_gps",
+      kind:"tracker",zone:"Dom",value:"inside",meters:12,progress:0.8,trend:"stable"}]},lang);
+  }
   async function check(method) {
     try {
       const a = await api("widgets", method);

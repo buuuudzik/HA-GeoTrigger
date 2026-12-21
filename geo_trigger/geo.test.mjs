@@ -693,3 +693,52 @@ test("each car has its own deadline while the shared gate remains open", async (
   assert.equal(r.history().rows.some((row) => row.action === "close"), false);
   await r.stop();
 });
+
+test("cards report proximity, navigation, gear and occupancy without raw coordinates", async () => {
+  const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
+  let sink;
+  const r = createRuntime({ file, ha:{connect(api) {sink = api;}}, request:async()=>({ok:true}) });
+  const tracker = { type:"tracker", name:"GPS", position:"device_tracker.gps", places:[{...p,drive:false,navigate:false}] };
+  await r.configure({...c, devices:[d,tracker]});
+  sink.snapshot([
+    {entity_id:d.position,...gps(52.02)},
+    {entity_id:d.destination,...gps(52)},
+    {entity_id:d.presence,state:"on"},
+    {entity_id:d.gear,state:"drive"},
+    {entity_id:tracker.position,...gps(52)},
+  ],null,{});
+  const send = (entity_id,new_state) => sink.event({data:{entity_id,new_state}});
+  send(d.position,gps(52.001));
+  const [car,tag] = r.widgetView().statuses;
+  assert.equal(car.trend,"approaching");
+  assert.equal(car.value,"near");
+  assert.equal(car.meters,111);
+  assert.ok(car.progress > 0 && car.progress < 1);
+  assert.equal(car.navigation,"matched");
+  assert.equal(car.destinationName,"Dom");
+  assert.equal(car.gear,"D");
+  assert.equal(car.occupied,true);
+  assert.equal(tag.value,"inside");
+  assert.ok(!("gear" in tag) && !("navigation" in tag));
+  assert.equal(r.panel().statuses[0].deviceId,"car_lodz_1");
+  for (const key of ["pos","target","latitude","longitude","center","trail"])
+    assert.ok(!(key in car));
+  const current = () => r.widgetView().statuses[0];
+  send(d.position,gps(52.03));
+  send(d.destination,gps(53));
+  send(d.presence,{state:"off"});
+  assert.equal(current().trend,"departing");
+  assert.equal(current().navigation,"elsewhere");
+  assert.equal(current().occupied,false);
+  send(d.destination,{state:"idle"});
+  assert.equal(current().navigation,"inactive");
+  for (const entity of [d.position,d.destination,d.gear,d.presence])
+    send(entity,{state:"unavailable"});
+  assert.equal(current().meters,null);
+  assert.equal(current().navigation,"unknown");
+  assert.equal(current().occupied,null);
+  assert.equal(current().gear,null);
+  sink.connection(false,"disconnected");
+  assert.equal(r.widgetView().statuses[1].value,"unknown");
+  await r.stop();
+});

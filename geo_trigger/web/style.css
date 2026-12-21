@@ -363,3 +363,16 @@ pre {
   padding: 16px;
 }
 header b { display: flex; align-items: center; gap: 9px; }
+
+geo-trigger-device[embedded], geo-trigger-zone[embedded] {
+  margin: 16px 0;
+  max-width: 720px;
+}
+.entity-list { margin-bottom: 0; }
+.widget-examples { margin-top: 16px; gap: 20px; }
+.widget-examples > div { min-width: 0; }
+.widget-examples pre { white-space: pre-wrap; }
+.widget-examples geo-trigger-device, .widget-examples geo-trigger-zone {
+  border: 1px solid #dae4e9;
+  border-radius: 14px;
+}

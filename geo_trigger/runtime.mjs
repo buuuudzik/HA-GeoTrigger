@@ -6,6 +6,8 @@ import {
   linked,
   trend,
   sample,
+  point,
+  distance,
   decide,
   validate,
   sources,
@@ -98,6 +100,45 @@ export function createRuntime({
     config.devices.flatMap((d) =>
       linked(config, d).map((p) => ({ d, p, id: prefix(d, p) })),
     );
+  function widgetStatuses() {
+    return config.devices.flatMap((d) => {
+      const links = linked(config, d);
+      const state = connected && d.destination ? states.get(d.destination) : null;
+      const inactive = ["off", "idle", "none", "inactive"].includes(state?.state?.toLowerCase());
+      const target = inactive ? null : point(state);
+      const match = target && links
+        .map(p => ({ p, meters: distance(target, p.center) }))
+        .filter(({ p, meters }) => meters <= p.tolerance)
+        .sort((a, b) => a.meters - b.meters)[0]?.p;
+      const navigation = !d.destination ? "unconfigured" : match ? "matched" :
+        target ? "elsewhere" : inactive
+          ? "inactive" : "unknown";
+      return links.map(p => {
+        const id = prefix(d, p);
+        const reading = connected ? sample(d, p, states) : {};
+        const { meters, zone } = reading;
+        const progress = !reading.pos ? null :
+          zone === "inside" ? 1 - meters / p.inside :
+          zone === "near" ? (p.near - meters) / (p.near - p.inside) :
+          zone === "horizon" ? (p.horizon - meters) / (p.horizon - p.near) :
+          p.horizon / meters;
+        const gear = reading.gear;
+        return {
+          id, name: d.name + " · " + p.name, device: d.name,
+          deviceId: d.type + "_" + slug(d.name), kind: d.type, zone: p.name,
+          value: zone ?? "unknown", meters: reading.pos ? Math.round(meters) : null,
+          progress: progress == null ? null : Math.round(progress * 100) / 100, trend: reading.pos ? trends.get(id) ?? "unknown" : "unknown",
+          ...(d.type === "car" ? {
+            navigation, destinationName: match?.name,
+            occupied: !d.presence ? undefined : reading.present ? true : reading.empty ? false : null,
+            gear: !d.gear ? undefined : !gear || ["unknown","unavailable"].includes(gear)
+              ? null : ({park:"P",drive:"D",reverse:"R",neutral:"N"})[gear] ?? (/^[pdrnbs][0-9]?$/.test(gear) ? gear.toUpperCase() : null),
+          } : {}),
+          entities: sources(d),
+        };
+      });
+    });
+  }
   const outputs = () =>
     places().flatMap(({ id }) =>
       ["open", "close"].map((a) => "sensor." + id + "_" + a + "_request"),
@@ -474,7 +515,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.4.1" &&
+          (await ha.call("geo_trigger/status")).version === "0.6.0" &&
           consumers.size > 0
         );
       } catch {
@@ -505,6 +546,7 @@ export function createRuntime({
       groups: config.places.map(group),
       config,
       historyBytes: history.bytes(),
+      statuses: widgetStatuses().map(({entities, ...status}) => status),
       home,
       connected,
       entities: [...states.keys()].sort(),
@@ -518,13 +560,7 @@ export function createRuntime({
     widgetView: () => ({
       connected,
       widgetsAdminOnly: config.widgetsAdminOnly,
-      statuses: places().map(({ d, p, id }) => ({
-        id,
-        name: d.name + " · " + p.name,
-        zone: p.name,
-        value: connected ? sample(d, p, states).zone : "unknown",
-        entities: sources(d),
-      })),
+      statuses: widgetStatuses(),
     }),
     async stop() {
       disconnect?.();

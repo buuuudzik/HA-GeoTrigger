@@ -75,6 +75,112 @@ function subscribe(hass, render) {
   };
 }
 
+const paths = {
+  car: '<path d="M3 16v-5l2-1 2-5h10l2 5 2 1v5H3Zm2-6h14M5 16v3h2v-3m10 0v3h2v-3M6 13h2m8 0h2"/>',
+  tracker:
+    '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  nav: '<path d="m3 10 18-7-7 18-2-9-9-2Z"/>',
+  person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/>',
+  gear: '<path d="M5 4v16M12 4v16M19 4v8H5"/>',
+  approaching: '<path d="M3 12h16m-6-6 6 6-6 6M22 5v14"/>',
+  departing: '<path d="M3 12h16M9 6l-6 6 6 6M22 5v14"/>',
+  stable: '<path d="M5 9h14M5 15h14"/>',
+};
+const icon = (key) =>
+  `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[key] || ""}</svg>`;
+const zones = ["outside", "horizon", "near", "inside"];
+const proximityStyle = `
+:host{display:block;color:var(--primary-text-color,#153343);font:14px/1.4 system-ui,sans-serif}
+*{box-sizing:border-box}
+ha-card{display:block;padding:16px;overflow-wrap:anywhere}
+:host([embedded]) ha-card{padding:0}
+h2,h3,p{margin:0}h2,h3,.status,.data,.chip{display:flex;align-items:center;gap:7px}
+h2{font-size:17px;margin-bottom:12px}h3{font-size:15px;flex:1;min-width:100px}
+svg{width:18px;height:18px;flex:none}
+section{container-type:inline-size}
+section+section{padding-top:16px;margin-top:16px;border-top:1px solid var(--divider-color,#dce5e8)}
+.status,.data{flex-wrap:wrap;gap:7px 10px}
+.distance{font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.chip{background:var(--secondary-background-color,#edf3f6);padding:4px 9px;border-radius:9px;font-size:12px;font-weight:550;min-width:0}
+.chip svg{width:15px;height:15px}
+.approaching,.yes{background:#d9f5eb;color:#08634c}
+.departing{background:#ffead9;color:#984619}
+.route{background:#e2eeff;color:#18549a}
+.track,.labels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.track{margin-top:12px;height:62px;border-radius:12px;overflow:hidden;border:1px solid #16324220;color:#17384b}
+.band{position:relative;background:#edf2f6}
+.band+.band{border-left:1px dashed #344a5b45}
+.horizon{background:#dcecff}.near{background:#ffefc4}.inside{background:#cff3e1}
+.band.active{box-shadow:inset 0 -3px currentColor}
+.marker{position:absolute;display:flex;align-items:center;justify-content:center;flex-direction:column;top:0;bottom:0;transform:translateX(-50%)}
+.marker svg{width:30px;height:30px;stroke-width:2.1}
+.marker b{font:700 12px/17px system-ui;color:white;background:#096f87;border-radius:8px;min-width:23px;text-align:center;padding:0 6px}
+.labels{margin-top:5px;font-size:12px;text-align:center;color:var(--secondary-text-color,#536b7a)}
+.labels span{padding:0 2px}.labels strong{color:var(--primary-text-color,#143547)}
+.data{margin-top:12px}
+.missing{padding:12px;margin-top:10px;border:1px dashed #97a8b1;border-radius:10px;text-align:center}
+@container(max-width:300px){.status .chip{flex-basis:100%}.labels{font-size:11px}.chip{padding:4px 6px}.data{gap:6px}}
+`;
+function proximity(item, byPlace, label, language) {
+  const car = item.kind === "car";
+  const type = car ? "car" : "tracker";
+  const known = zones.includes(item.value) && Number.isFinite(item.meters);
+  const pos = Math.min(1, Math.max(0, item.progress ?? 0.5));
+  const formatted = new Intl.NumberFormat(language, {
+    maximumFractionDigits: 1,
+  }).format(item.meters >= 1000 ? item.meters / 1000 : item.meters);
+  const trend = ["approaching", "departing", "stable"].includes(item.trend)
+    ? item.trend
+    : "noTrend";
+  const chip = (symbol, text, tone = "", caption = "") =>
+    `<span class="chip ${tone}" title="${caption}">${icon(symbol)}${text}</span>`;
+  const gear = item.gear || "—";
+  const marker = `<span class="marker" style="left:clamp(17px,${pos * 100}%,calc(100% - 17px))">
+    ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${icon(type)}</span>`;
+  const bands = zones
+    .map(
+      (key) =>
+        `<div class="band ${key} ${key === item.value ? "active" : ""}">${key === item.value ? marker : ""}</div>`,
+    )
+    .join("");
+  const names = [
+    label("far"),
+    label("horizon"),
+    label("closeBy"),
+    escape(item.zone),
+  ];
+  const labels = names
+    .map((name, i) =>
+      zones[i] === item.value
+        ? `<strong>${name}</strong>`
+        : `<span>${name}</span>`,
+    )
+    .join("");
+  const dest =
+    item.navigation === "matched"
+      ? escape(item.destinationName)
+      : label(
+          item.navigation === "unknown"
+            ? "empty"
+            : item.navigation || "unconfigured",
+        );
+  return `<section>
+    <div class="status"><h3>${icon(byPlace ? type : "tracker")}${escape(byPlace ? item.device : item.zone)}</h3>
+      ${known ? chip(trend, label(trend), trend) + `<span class="distance">${formatted} ${item.meters >= 1000 ? "km" : "m"}</span>` : ""}
+    </div>
+    ${known ? `<div class="track" role="img" aria-label="${label(item.value)} · ${escape(item.zone)}">${bands}</div><div class="labels">${labels}</div>` : `<p class="missing">${label("noGPS")}</p>`}
+    ${
+      car
+        ? `<div class="data">
+      ${chip("nav", label("destination") + " · " + dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "", label("destination"))}
+      ${chip("person", item.occupied == null ? label("presence") + " · —" : label(item.occupied ? "occupied" : "vacant"), item.occupied ? "yes" : "", label("presence"))}
+      ${chip("gear", label("gear") + " · " + escape(gear))}
+    </div>`
+        : ""
+    }
+  </section>`;
+}
+
 class GeoCard extends HTMLElement {
   #hass;
   #config = {};
@@ -95,6 +201,13 @@ class GeoCard extends HTMLElement {
     ) {
       throw new Error("Set zone or status_id in the card YAML.");
     }
+    if (
+      this.localName === "geo-trigger-device" &&
+      !config?.device &&
+      !config?.device_id &&
+      !config?.status_id
+    )
+      throw new Error("Set device or device_id in the card YAML.");
     this.#config = config;
     this.#render();
   }
@@ -102,7 +215,12 @@ class GeoCard extends HTMLElement {
     return {};
   }
   getCardSize() {
-    return 3;
+    return Math.max(
+      3,
+      (this.shadowRoot.querySelectorAll("section").length || 1) *
+        (this.localName === "geo-trigger" ? 1 : 4) +
+        1,
+    );
   }
   set hass(value) {
     this.#hass = value;
@@ -123,7 +241,7 @@ class GeoCard extends HTMLElement {
     this.#key = undefined;
   }
   showDemo(view, language) {
-    this.#view = view;
+    this.#view = { connected: view.connected, statuses: view.statuses };
     this.#config = { ...this.#config, language };
     this.#render();
   }
@@ -147,17 +265,50 @@ class GeoCard extends HTMLElement {
     );
     const label = (key) => escape(t(language, key));
     const view = this.#view;
+    const byPlace = this.localName === "geo-trigger-zone";
+    const detailed = byPlace || this.localName === "geo-trigger-device";
     const rows =
       view?.statuses.filter(
         (item) =>
+          (!this.#config.device || item.device === this.#config.device) &&
+          (!this.#config.device_id ||
+            item.deviceId === this.#config.device_id) &&
           (!this.#config.zone || item.zone === this.#config.zone) &&
           (!this.#config.status_id || item.id === this.#config.status_id),
       ) ?? [];
     const title =
       this.#config.title ??
-      this.#config.zone ??
+      (detailed
+        ? byPlace
+          ? this.#config.zone
+          : (this.#config.device ?? rows[0]?.device)
+        : null) ??
       (this.#config.status_id ? rows[0]?.name : null) ??
       "GeoTrigger";
+    if (detailed) {
+      const problem = this.#error
+        ? this.#error.code === "unknown_command"
+          ? "widgetRestart"
+          : "widgetError"
+        : !view
+          ? "loading"
+          : view.accessDenied
+            ? "accessDenied"
+            : !view.connected
+              ? "disconnected"
+              : view.statuses.some((item) => !item.deviceId)
+                ? "widgetRestart"
+                : !rows.length
+                  ? "empty"
+                  : null;
+      const heading = this.hasAttribute("embedded")
+        ? ""
+        : `<h2>${icon(byPlace || rows[0]?.kind !== "car" ? "tracker" : "car")}${escape(title)}</h2>`;
+      this.shadowRoot.innerHTML = `<style>${proximityStyle}</style><ha-card>${heading}<div role="status">
+        ${problem ? label(problem) : rows.map((item) => proximity(item, byPlace, label, language)).join("")}
+      </div></ha-card>`;
+      return;
+    }
     const contents = this.#error
       ? `<p>${label(this.#error.code === "unknown_command" ? "widgetRestart" : "widgetError")}</p>`
       : !view
@@ -180,13 +331,19 @@ class GeoCard extends HTMLElement {
       <ha-card><h2>${escape(title)}</h2><div role="status">${contents}</div></ha-card>`;
   }
 }
+class GeoDeviceCard extends GeoCard {
+  static getStubConfig() {
+    return { device: "Tesla" };
+  }
+}
 class GeoZoneCard extends GeoCard {
   static getStubConfig() {
-    return { zone: "Living room" };
+    return { zone: "Dom" };
   }
 }
 for (const [type, tag, name] of [
   ["geo-trigger", GeoCard, "GeoTrigger"],
+  ["geo-trigger-device", GeoDeviceCard, "GeoTrigger Device"],
   ["geo-trigger-zone", GeoZoneCard, "GeoTrigger Zone"],
 ]) {
   if (!customElements.get(type)) customElements.define(type, tag);
