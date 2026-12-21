@@ -542,11 +542,11 @@ test("arrival survives horizon, parking before the gate closes and occupancy los
   check("open");
   move(52.005);
   move(null);
-  check("open");
+  check("idle");
   move(52.02);
-  check("close");
+  check("idle");
   move(52.021);
-  check("close");
+  check("idle");
   move(52.005);
   check("idle");
   move(52.001);
@@ -626,7 +626,7 @@ test("a missed entry cannot override another arrival or replay after release", a
   await r.stop();
 });
 
-test("open and close time out without new events, including across restart", async (t) => {
+test("open and close time out despite regular GPS, including across restart", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
   const tickMs = (ms) => t.mock.timers.tick(ms);
   const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
@@ -661,13 +661,14 @@ test("open and close time out without new events, including across restart", asy
   };
   await connect(52.02);
   move(52.001);
-  tickMs(600000);
+  for (let i=0;i<20;i++) { tickMs(30000); move(52.001); }
   move(52.005);
   move(52.001);
   await r.stop();
   r = start();
   await connect(52.001);
-  tickMs(299999);
+  for (let i=0;i<9;i++) { tickMs(30000); move(52.001); }
+  tickMs(29999);
   check("open");
   tickMs(1);
   check("idle");
@@ -678,6 +679,7 @@ test("open and close time out without new events, including across restart", asy
   move(52.02);
   check("close");
   tickMs(30000);
+  move(52.02);
   await r.configure({ ...c, requestTimeoutMinutes: 1 });
   tickMs(29999);
   check("close");
@@ -706,7 +708,10 @@ test("each car has its own deadline while the shared gate remains open", async (
   ], null, {});
   for (const car of cars) {
     sink.event({ data: { entity_id: car.gear, new_state: { state: "d" } } });
-    t.mock.timers.tick(60000);
+    for (let i=0;i<2;i++) {
+      t.mock.timers.tick(30000);
+      sink.event({data:{entity_id:d.position,new_state:gps(52)}});
+    }
   }
   assert.deepEqual(r.panel().groups[0].holders, ["B"]);
   assert.equal(r.panel().groups[0].command, "open");
@@ -983,4 +988,82 @@ test("car and tracker speed inputs update independently without triggering locat
   assert.equal(speed("binary_sensor.car_lodz_1_driving"),"on");
   assert.equal(r.panel().groups[0].command,"idle");
   assert.ok(r.widgetView().statuses[0].entities.includes(car.speedEntity));
+});
+
+test("sparse phone cannot hold or override another device; stale and inaccurate GPS release independently",async t=>{
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:1000000});
+  let sink;
+  const r=createRuntime({file:(await mkdtemp(tmpdir()+"/geo-"))+"/state",
+    ha:{connect(x){sink=x;}},request:async()=>({ok:true})});
+  t.after(()=>r.stop());
+  const devices=["slow","live"].map(name=>({name,type:"tracker",position:"device_tracker."+name,
+    places:[{...p,drive:false,navigate:false}]}));
+  await r.configure({...c,devices});
+  const fix=(i,lat,accuracy=8,age=0)=>{
+    const state=gps(lat);
+    state.attributes.gps_accuracy=accuracy;
+    return {...state,entity_id:devices[i].position,last_updated:new Date(Date.now()-age).toISOString()};
+  };
+  const send=(...args)=>{
+    const new_state=fix(...args);
+    sink.event({data:{entity_id:new_state.entity_id,new_state}});
+  };
+  const holders=()=>r.panel().groups[0].holders;
+  const tick=ms=>t.mock.timers.tick(ms);
+  sink.snapshot([fix(0,52.02),fix(1,52.02)],null,{});
+  for(let i=0;i<10;i++){ tick(30000); send(1,52.01); }
+  send(0,52.001);
+  assert.deepEqual(holders(),[]);
+  assert.equal(r.history().rows[0].reason,"gpsStale");
+  tick(1000); send(1,52.001);
+  assert.deepEqual(holders(),["live"]);
+  send(0,52.01);
+  assert.equal(r.history().rows[0].reason,"gpsRecovery");
+  tick(10000); send(0,52.001);
+  assert.equal(holders().length,2);
+  tick(10000); send(0,52.001,110);
+  assert.deepEqual(holders(),["live"]);
+  assert.equal(r.history().rows[0].reason,"gpsInaccurate");
+  tick(24999);
+  assert.deepEqual(holders(),["live"]);
+  tick(1);
+  assert.equal(r.panel().groups[0].command,"idle");
+  assert.equal(r.history().rows[0].reason,"gpsStale");
+});
+test("occupied car can shift out of park at a confirmed home after a long sleep",async t=>{
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:1000000});
+  let sink;
+  const r=createRuntime({file:(await mkdtemp(tmpdir()+"/geo-"))+"/state",
+    ha:{connect(x){sink=x;}},request:async()=>({ok:true})});
+  t.after(()=>r.stop());
+  await r.configure(c);
+  sink.snapshot([{entity_id:d.position,...gps(52),last_updated:new Date(10000).toISOString()},
+    {entity_id:d.presence,state:"on"},{entity_id:d.gear,state:"p"}],null,{});
+  const send=(entity_id,new_state)=>sink.event({data:{entity_id,new_state}});
+  send(d.gear,{state:"r"});
+  assert.equal(r.panel().groups[0].command,"open");
+  send(d.position,gps(52.001));
+  assert.equal(r.panel().groups[0].command,"close");
+  t.mock.timers.tick(90000);
+  assert.equal(r.panel().groups[0].command,"idle");
+});
+
+test("reports actual AutoEntry wait and release against the original request",async t=>{
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:1000000});
+  let sink;
+  const r=createRuntime({file:(await mkdtemp(tmpdir()+"/geo-"))+"/state",
+    ha:{connect(x){sink=x;}},request:async()=>({ok:true})});
+  t.after(()=>r.stop());
+  await r.configure(c);
+  sink.snapshot([{entity_id:d.position,...gps(52)},
+    {entity_id:d.presence,state:"on"},{entity_id:d.gear,state:"d"}],null,{});
+  const send=(entity_id,new_state)=>sink.event({data:{entity_id,new_state}});
+  send(d.position,gps(52.001));
+  const key="sensor.auto_entry_drive_info";
+  send(key,{state:"waiting",attributes:{auto_entry:true,entrance:"Gate",geo_wait:[{
+    source:"sensor.place_dom_open_request",time:1000000,vehicle:0,action:"close",due:1015000,expires:1075000}]}});
+  assert.equal(r.history().rows[0].waits[0].due,1015000);
+  t.mock.timers.tick(13000);
+  send(key,{state:"idle",attributes:{auto_entry:true}});
+  assert.equal(r.history().rows[0].waits[0].end,1013000);
 });

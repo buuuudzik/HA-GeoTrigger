@@ -60,6 +60,12 @@ const words = {
   released: "Release|Zwolnij|Freigeben|Liberar|Libérer|Rilascia|Libertar",
   requestTimeout: "Open and close request timeout (min)|Limit czasu żądań otwarcia i zamknięcia (min)|Zeitlimit für Öffnen und Schließen (Min.)|Tiempo límite de apertura y cierre (min)|Délai des demandes d’ouverture et de fermeture (min)|Durata massima delle richieste di apertura e chiusura (min)|Limite das solicitações de abertura e fecho (min)",
   timeout: "Request expired|Upłynął limit czasu żądania|Anforderung abgelaufen|Solicitud caducada|Demande expirée|Richiesta scaduta|Pedido expirado",
+  compareRoutes: "Compare routes|Porównaj trasy|Routen vergleichen|Comparar rutas|Comparer les trajets|Confronta percorsi|Comparar rotas",
+  precedence: "Priority|Pierwszeństwo|Vorrang|Prioridad|Priorité|Priorità|Prioridade",
+  notQueued: "Skipped, not queued|Pominięto, bez kolejki|Übersprungen, nicht vorgemerkt|Omitida, sin cola|Ignorée, sans attente|Ignorato, senza coda|Ignorado, sem fila",
+  gpsStale: "GPS too infrequent or stale|Zbyt rzadkie lub stare odczyty GPS|GPS veraltet oder zu selten|GPS antiguo o poco frecuente|GPS trop ancien ou trop rare|GPS vecchio o poco frequente|GPS antigo ou pouco frequente",
+  gpsInaccurate: "GPS accuracy insufficient|Zbyt duży błąd GPS|GPS zu ungenau|GPS impreciso|GPS imprécis|GPS impreciso|GPS impreciso",
+  gpsRecovery: "Waiting for regular GPS updates|Czekam na regularne odczyty GPS|Warte auf regelmäßige GPS-Daten|Esperando datos GPS regulares|En attente de relevés GPS réguliers|Attesa di dati GPS regolari|A aguardar dados GPS regulares",
   releaseLog:
     "Released|Zwolniono|Freigegeben|Liberado|Libéré|Rilasciato|Libertado",
   active: "Active|Aktywne|Aktiv|Activo|Actif|Attivo|Ativo",

@@ -265,6 +265,7 @@ function placesView() {
     $("#history_" + id).onclick = () => {
       Object.assign(filters, {
         place: id,
+        compare: [],
         list: false,
         range: "hour",
         local: false,
@@ -491,6 +492,7 @@ function editor(d, index) {
   };
 }
 const filters = {
+  compare: [],
   place: "",
   from: "",
   to: "",
@@ -517,6 +519,13 @@ function historyView() {
   if (!names.has(filters.place)) filters.place = "";
   if ((!filters.list || filters.range === "visit") && !filters.place)
     filters.place = names.keys().next().value || "";
+  filters.compare = filters.compare.filter(id=>names.has(id) && id!==filters.place);
+  const routes = [filters.place,...filters.compare];
+  const multi = !filters.list && routes.length>1;
+  const colors = ["#174c79","#b63879","#087861","#9a5810","#6446b1","#a03924"];
+  const routeColor = id => colors[routes.indexOf(id)] || "hsl("+((routes.indexOf(id)*137)%360)+" 65% 35%)";
+  const nameOf = r => names.get(r.id) || r.name || r.id;
+  const placeOf = r => r.place?.name || nameOf(r).split(" · ").at(-1);
   if (filters.range === "today" || filters.range === "yesterday") {
     Object.assign(filters, dayRange(now, filters.range === "yesterday" ? -1 : 0));
   } else if (filters.range === "visit") {
@@ -538,6 +547,9 @@ function historyView() {
      <input type="datetime-local" id="${k}">
      <button type="button" id="${k}-plus" aria-label="${tr(k)} · ${tr("nextDay")}" title="${tr("nextDay")}">+</button>
    </div></div>`).join("")}</div>
+ ${!filters.list && names.size>1 ? `<div class="routeChoices"><b>${tr("compareRoutes")}</b>
+  ${[filters.place,...[...names.keys()].filter(id=>id!==filters.place)].map(id=>
+    `<label style="--route:${routes.includes(id)?routeColor(id):"#657a85"}"><input type="checkbox" value="${esc(id)}" ${routes.includes(id)?"checked":""} ${id===filters.place?"disabled":""}>${esc(names.get(id))}</label>`).join("")}</div>` : ""}
  <div class="row filter-actions"><label><input id="local" type="checkbox"> ≤ ${tr("horizon")}</label><label><input id="only" type="checkbox"> ${tr("requests")}</label><label><input id="unique" type="checkbox"> ${tr("unique")}</label><small class="grow" id="count"></small>${button("reset", "× " + tr("reset"))}</div><div class="row" id="pages"></div><div id="results"></div></article>`;
   for (const k of presets)
     $("#" + k).onclick = () => {
@@ -545,9 +557,14 @@ function historyView() {
       if (k === "visit") filters.local = only = false;
       historyView();
     };
+  for (const box of main.querySelectorAll(".routeChoices input")) box.onchange = () => {
+    filters.compare = [...main.querySelectorAll(".routeChoices input:checked:not(:disabled)")].map(el=>el.value);
+    historyView();
+  };
   $("#place").value = filters.place;
   customSelect($("#place"));
   $("#place").onchange = (event) => {
+    if (multi && filters.compare.includes(event.target.value)) filters.compare.push(filters.place);
     filters.place = event.target.value;
     historyView();
   };
@@ -594,6 +611,7 @@ function historyView() {
   };
   $("#reset").onclick = () => {
     filters.range = "manual";
+    filters.compare = [];
     filters.unique = false;
     filters.from = filters.to = "";
     filters.local = only = false;
@@ -625,6 +643,7 @@ function historyView() {
     try {
       result = await api("history", "POST", {
         start, end, offset, only, place: filters.place, local: filters.local,
+        compare: multi ? filters.compare : [],
         trip: filters.range === "visit", map: !filters.list,
       });
     } catch (error) {
@@ -655,7 +674,7 @@ function historyView() {
       out.innerHTML = rows
         .map(
           (r, i) =>
-            `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination"].includes(r.reason) ? "⛔ " : ""}${tr(r.carEvent === "parkHome" ? "parkHome" : r.reason)}${outcome(r)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${requestText(r)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.trail?.length ? button("map" + i, "⌖ GPS") : ""}</div>`,
+            `<div class="row line"><div class="grow"><small>${stamp(r.time)} · ${esc(r.name)}</small><div>${["presence", "destination", "gpsStale", "gpsInaccurate", "gpsRecovery"].includes(r.reason) ? "⛔ " : ""}${tr(r.carEvent === "parkHome" ? "parkHome" : r.reason)}${outcome(r)} · ${esc(r.source)} ${r.zone ? tr(r.zone) + " " + meters(r.meters) : ""}</div><code>${requestText(r)}</code></div>${r.status ? '<span class="badge">' + tr(r.status) + "</span>" : ""}${r.trail?.length ? button("map" + i, "⌖ GPS") : ""}</div>`,
         )
         .join("");
       rows.forEach((r, i) => {
@@ -673,9 +692,9 @@ function historyView() {
         ${[0.5, 1, 2, 4].map(rate => `<button type="button" data-rate="${rate}" aria-pressed="${rate === 1}">${rate}×</button>`).join("")}
       </div>
       <output id="progress"></output>
-    </div><div id="track"></div><input id="cursor" aria-label="${tr("routeTime")}" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div class="row" id="commands"></div>`;
+    </div><div id="track"></div><input id="cursor" aria-label="${tr("routeTime")}" type="range" min="0"><div class="row"><small class="grow">${stamp(events[0].time)}</small><small>${stamp(events.at(-1).time)}</small></div><div id="reading"></div><div id="priority"></div><div class="row" id="commands"></div>`;
     if (result.markersOnly) $("#pages").append(tr("markersOnly"));
-    const p = events.at(-1).place || data.config.devices.flatMap((d) =>
+    const p = events.findLast(r=>r.id===filters.place)?.place || data.config.devices.flatMap((d) =>
       linked(data.config, d).filter((place) => prefix(d, place) === filters.place),
     )[0];
     const map = (activeMap = p
@@ -684,9 +703,9 @@ function historyView() {
     if (!p) tiles(map);
     const bounds = L.latLngBounds([]);
     for (const event of events) bounds.extend(event.pos);
-    for (const line of result.segments) {
+    for (const path of result.paths ?? [{id:filters.place,segments:result.segments}]) for (const line of path.segments) {
       line.forEach((pt) => bounds.extend(pt));
-      L.polyline(line, { color: "#174c79", weight: 4, opacity: 0.8 }).addTo(
+      L.polyline(line, { color: routeColor(path.id), weight: 4, opacity: 0.8 }).addTo(
         map,
       );
     }
@@ -696,12 +715,41 @@ function historyView() {
       first = events[0].time,
       span = events.at(-1).time - first;
     cursor.max = span || events.length - 1;
-    const dot = L.circleMarker(events[0].pos, {
-      color: "white",
-      fillColor: "#102e40",
-      fillOpacity: 1,
-      radius: 9,
-    }).addTo(map);
+    const dots = new Map(), commandGroups = new Map();
+    function showDevices(index) {
+      const latest = new Map(), decisions = new Map(), waits = new Map();
+      for (let i=index;i>=0;i--) {
+        const r=events[i], key=placeOf(r);
+        for (const w of r.waits ?? []) {
+          if (events[index].time >= (w.end ?? w.expires)) continue;
+          if (!waits.has(key)) waits.set(key,[]);
+          waits.get(key).push(esc(w.entry)+" · "+esc(w.action.toUpperCase())+
+            (w.due>r.time ? " · "+new Date(w.due).toLocaleTimeString(lang) : ""));
+        }
+        if (!latest.has(r.id)) latest.set(r.id,r);
+        if (r.command && !decisions.has(key)) decisions.set(key,r);
+      }
+      for (const [id,dot] of dots) if (!latest.has(id)) dot.remove();
+      for (const [id,row] of latest) {
+        let dot = dots.get(id);
+        if (!dot) {
+          dot=L.circleMarker(row.pos,{color:"white",fillColor:routeColor(id),fillOpacity:1,radius:9});
+          dots.set(id,dot);
+        }
+        dot.setLatLng(row.pos).addTo(map).bringToFront();
+        dot.bindTooltip(esc(nameOf(row))+" · "+stamp(row.time));
+      }
+      dots.get(events[index].id)?.bringToFront();
+      $("#priority").innerHTML=[...decisions].map(([place,r])=>{
+        const owners=r.command==="open"?r.holders:r.closers;
+        const source=owners?.length?owners.join(", "):r.action===r.command?nameOf(r):"";
+        const status=r.command==="idle"?tr("idle"):tr("precedence")+" · "+esc(r.command.toUpperCase());
+        return `<div class="decision"><b>${esc(place)} · ${status}</b> ${esc(source)}
+          ${r.status==="blocked" ? `<small>${esc(nameOf(r))} · ${esc(r.action.toUpperCase())} · ${tr("notQueued")}</small>`:""}
+          ${(waits.get(place)??[]).map(label=>`<small class="waiting">${tr("pending")} · ${label}</small>`).join("")}
+          <small>${stamp(r.time)}</small></div>`;
+      }).join("");
+    }
     const overview = L.layerGroup().addTo(map);
     const pins = new Map();
     const play = $("#play"), normal = $("#overview");
@@ -736,11 +784,11 @@ function historyView() {
       if (replay && pins.has(i)) visiblePin = pins.get(i).addTo(map);
       const r = events[i];
       cursor.value = span ? r.time - first : i;
-      dot.setLatLng(r.pos).bringToFront();
+      showDevices(i);
       if (!map.getBounds().contains(r.pos))
         map.panTo(r.pos, { animate: false });
       $("#reading").innerHTML =
-        `<strong>${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.carEvent === "parkHome" ? "parkHome" : r.reason)}${outcome(r)} ${tr(r.status || "")}<code>${requestText(r)}</code>`;
+        `<strong style="color:${routeColor(r.id)}">${esc(nameOf(r))} · ${stamp(r.time)}</strong> · ${meters(r.meters)} · ${tr(r.zone)} · ${tr(!r.trend || r.trend === "unknown" ? "noTrend" : r.trend)} · ${tr(r.carEvent === "parkHome" ? "parkHome" : r.reason)}${outcome(r)} ${tr(r.status || "")}<code>${requestText(r)}</code>`;
     }
     function tick(now) {
       if (!running) return;
@@ -805,7 +853,7 @@ function historyView() {
       if (!r.sensor) {
         L.circleMarker(r.pos, {
           radius: 3,
-          color: "#174c79",
+          color: routeColor(r.id),
           weight: 1,
           fillOpacity: 1,
         })
@@ -822,19 +870,20 @@ function historyView() {
         : r.action === "open"
           ? "#087667"
           : "#be471a";
+      const device = multi ? nameOf(r).split(" · ")[0] + " · " : "";
       const pin = L.marker(r.pos, {
         icon: L.divIcon({
           className: "command",
           iconSize: [80, 24],
           iconAnchor: [40, r.action === "open" ? 38 : -10],
-          html: '<span style="background:' + color + '">' + label + "</span>",
+          html: '<span style="background:' + color + ';border-left:4px solid '+routeColor(r.id)+'">' + esc(device) + label + "</span>",
         }),
       }).addTo(overview);
       pins.set(i, pin);
-      pin.bindTooltip(stamp(r.time)).on("click", () => seek(i));
+      pin.bindTooltip(esc(nameOf(r))+" · "+stamp(r.time)).on("click", () => seek(i));
       for (const parent of ["commands", "track"]) {
         const b = document.createElement("button");
-        b.title = label + " · " + stamp(r.time);
+        b.title = device + label + " · " + stamp(r.time);
         b.style.background = color;
         if (parent === "track")
           b.style.left =
@@ -845,9 +894,22 @@ function historyView() {
             "%";
         else
           b.textContent =
-            label + " · " + new Date(r.time).toLocaleTimeString(lang);
+            device + label + " · " + new Date(r.time).toLocaleTimeString(lang);
+        if (parent==="commands") {
+          const key=placeOf(r);
+          if (!commandGroups.has(key)) {
+            const group=document.createElement("section"), heading=document.createElement("strong");
+            heading.textContent=key;
+            group.append(heading);
+            $("#commands").append(group);
+            commandGroups.set(key,group);
+          }
+          if (r.waits?.length) b.textContent+=" · ⏱ "+r.waits.map(w=>w.entry).join(", ");
+          b.style.borderLeft="5px solid "+routeColor(r.id);
+          commandGroups.get(key).append(b);
+        }
         b.onclick = () => seek(i);
-        $("#" + parent).append(b);
+        if (parent==="track") $("#track").append(b);
       }
     });
     mode(false);

@@ -9,7 +9,7 @@ const isRequest = (r) =>
     r.sensor ||
     r.action ||
     r.cleared ||
-    ["presence", "destination"].includes(r.reason),
+    ["presence", "destination", "gpsStale", "gpsInaccurate", "gpsRecovery"].includes(r.reason),
   );
 
 export function openHistory(path, legacy, config) {
@@ -159,6 +159,7 @@ export function openHistory(path, legacy, config) {
 
   function query({
     place,
+    compare = [],
     start,
     end,
     local,
@@ -168,6 +169,8 @@ export function openHistory(path, legacy, config) {
     offset = 0,
   } = {}) {
     if (
+      !Array.isArray(compare) || compare.length > 99 ||
+      compare.some(id => !place || typeof id !== "string" || !id) ||
       !Number.isSafeInteger(offset) ||
       offset < 0 ||
       (place && typeof place !== "string") ||
@@ -176,16 +179,22 @@ export function openHistory(path, legacy, config) {
       throw Error("Invalid history filter");
     const conditions = [],
       args = [];
+    const selected = [...new Set([place,...compare])];
     if (place) {
-      conditions.push("place=?");
-      args.push(place);
+      conditions.push("place IN ("+selected.map(()=>"?").join(",")+")");
+      args.push(...selected);
     }
     const range = trip && place ? visit(place) : null;
     if (trip) {
       if (!range)
         return { rows: [], total: 0, pageSize, visit: null, segments: [] };
-      conditions.push("seq BETWEEN ? AND ?");
-      args.push(range.first, range.last);
+      if (compare.length) {
+        conditions.push("time BETWEEN ? AND ?");
+        args.push(range.start,range.end);
+      } else {
+        conditions.push("seq BETWEEN ? AND ?");
+        args.push(range.first, range.last);
+      }
     } else {
       if (start != null) {
         conditions.push("time>=?");
@@ -214,17 +223,25 @@ export function openHistory(path, legacy, config) {
       )
       .all(...args, pageSize, offset);
     const rows = page.map((r) => JSON.parse(r.payload));
-    const segments =
-      map && place && page.length
-        ? route(place, page.at(-1).seq, page[0].seq, local)
-        : [];
+    const paths = [];
+    let markersOnly = false;
+    if (map && place) {
+      for (const id of selected) {
+        const ids = page.filter((r,i)=>rows[i].id === id).map(r=>r.seq);
+        if (!ids.length) continue;
+        const segments = route(id,Math.min(...ids),Math.max(...ids),local);
+        if (!segments) markersOnly = true;
+        else paths.push({id,segments});
+      }
+    }
     return {
       rows,
       total,
       pageSize,
       visit: range,
-      segments: segments ?? [],
-      markersOnly: segments === null,
+      segments: compare.length ? [] : paths[0]?.segments ?? [],
+      ...(compare.length ? {paths} : {}),
+      markersOnly,
     };
   }
 
@@ -232,6 +249,11 @@ export function openHistory(path, legacy, config) {
     append,
     prune,
     query,
+    saveWaits(row) {
+      const id = ids.get(row);
+      if (id) db.prepare("UPDATE history SET payload=json_set(payload,'$.waits',json(?)) WHERE seq=?")
+        .run(JSON.stringify(row.waits),id);
+    },
     update(row) {
       const id = ids.get(row);
       if (id)

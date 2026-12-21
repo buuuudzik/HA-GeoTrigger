@@ -85,10 +85,42 @@ export function createRuntime({
     await rename(file + ".tmp", file);
   }
   if (migrated) enqueue(() => persist());
+  const lastCommands = new Map(), waiting = new Map();
+  function observeWait(key, state) {
+    const attrs = state?.attributes;
+    const pending = attrs?.auto_entry === true && Array.isArray(attrs.geo_wait) &&
+      !["unavailable","unknown"].includes(state.state) ? attrs.geo_wait : [];
+    const current = new Map();
+    for (const wait of pending) {
+      if (!wait || !["open","close"].includes(wait.action)) continue;
+      for (const {id,d,p} of places()) {
+        if (![id,"place_"+slug(p.name)].some(base=>wait.source==="sensor."+base+"_open_request")) continue;
+        const row = lastCommands.get(id);
+        if (!row || row.status !== "active") continue;
+        if (wait.time != null ? row.time !== wait.time || (wait.vehicle != null && wait.vehicle !== config.devices.indexOf(d))
+            : row.action !== wait.action || holds.get(id)?.action !== wait.action) continue;
+        const prior = waiting.get(key)?.get(row);
+        if (prior) { current.set(row,prior); continue; }
+        const item = {entry: String(attrs.entrance || key),action: wait.action,
+          due:wait.due, expires:wait.expires ?? deadline(holds.get(id) ?? {startedAt:row.time})};
+        (row.waits ??= []).push(item);
+        current.set(row,item);
+        history.saveWaits(row);
+      }
+    }
+    for (const [row,item] of waiting.get(key) ?? []) {
+      if (current.has(row)) continue;
+      item.end=Date.now();
+      history.saveWaits(row);
+    }
+    if (current.size) waiting.set(key,current);
+    else waiting.delete(key);
+  }
   function log(row) {
     row.time ??= Date.now();
     try {
       history.append(row);
+      if (row.action && row.sensor) lastCommands.set(row.id,row);
     } catch (error) {
       // A failed history write must not interrupt active request processing.
       console.error("History write:", error.message);
@@ -209,6 +241,7 @@ export function createRuntime({
     return {
       groupSensor: commandId(p),
       holders,
+      closers: active.filter(x=>holds.get(x.id).action === "close").map(x=>x.d.name),
       command: holders.length ? "open" : active.length ? "close" : "idle",
     };
   }
@@ -222,6 +255,53 @@ export function createRuntime({
       sensor === "sensor.place_" + slug(p.name) + "_open_request" &&
       holds.get(id)?.action === "open" && id !== event.source);
     return { kind: event.kind, time: event.time, gear: event.gear, vehicle: event.vehicle, otherOpen };
+  }
+  // Position events alone refresh this clock. Gear, speed and presence do not.
+  const fixes = new Map();
+  const freshness = d => d.type === "tracker" ? 45000 : 90000;
+  function observeFix({id,d,p}, state, reading, snapshot = false) {
+    const now = Date.now(), old = fixes.get(id), maxGap = freshness(d);
+    const time = state?.last_updated ? Date.parse(state.last_updated) : snapshot && old ? old.time : now;
+    const accuracy = Number(state?.attributes?.gps_accuracy ?? state?.attributes?.horizontal_accuracy ?? 0);
+    const limit = Math.min(50,p.inside);
+    const valid = reading.pos && Number.isFinite(time) && time <= now + 5000 &&
+      Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= limit;
+    const leavingPark = old?.home && d.type === "car" && holds.get(id)?.action === "open" &&
+      ["D","R"].includes(holds.get(id).reason);
+    const gap = old && !leavingPark ? time - old.time : 0;
+    let recovery = leavingPark ? 0 : old?.recovery ?? 0;
+    if (!valid || now-time >= maxGap || gap >= maxGap) recovery = d.type === "tracker" ? 2 : 1;
+    else if (!snapshot && recovery && (gap > 0 || !state.last_updated)) recovery--;
+    const reason = !reading.pos ? "unknown" :
+      !(accuracy >= 0 && accuracy <= limit) ? "gpsInaccurate" :
+      !valid || now-time >= maxGap || gap >= maxGap ? "gpsStale" :
+      recovery ? "gpsRecovery" : null;
+    const detail = reason === "gpsInaccurate" ? accuracy + " m / " + limit + " m" :
+      reason === "gpsStale" ? Math.round(Math.max(gap, now-time)/1000) + " s" :
+      reason === "gpsRecovery" ? String(recovery) : undefined;
+    // A long park at a known home does not invalidate an explicit gear change.
+    const home = !!(valid && reading.zone === "inside" && (!reason || old?.home || (snapshot && !old)));
+    fixes.set(id,{time:Number.isFinite(time) ? time : now, recovery, reason, detail, home,
+      until: reason ? 0 : Math.min(now,time)+maxGap});
+  }
+  function invalidate(item, reason, detail) {
+    const {id,d,p} = item;
+    journeys.delete(id);
+    const sensor = "sensor." + id + "_open_request";
+    const previous = entryEvents.get(sensor);
+    const cancel = previous && !["vacant","unreliable","inside"].includes(previous.kind);
+    if (cancel) {
+      const event = {kind:"unreliable",time:Date.now(),vehicle:previous.vehicle};
+      entryEvents.set(sensor,event);
+      entryEvents.set("sensor.place_"+slug(p.name)+"_open_request",{...event,source:id});
+    }
+    if (holds.has(id)) clearRequest(item,reason,detail);
+    else if (cancel) publishGroup(p);
+  }
+  function qualityDeadline(id) {
+    const event = entryEvents.get("sensor."+id+"_open_request");
+    if (!holds.has(id) && (!event || ["vacant","unreliable","inside"].includes(event.kind))) return Infinity;
+    return fixes.get(id)?.until ?? Infinity;
   }
   function carTransition(d, p, id, key, prev, now, result, time) {
     if (d.type !== "car") return;
@@ -351,6 +431,11 @@ export function createRuntime({
     let changed = false;
     for (const item of places()) {
       const held = holds.get(item.id);
+      if (qualityDeadline(item.id) <= now && (!held || deadline(held) > now)) {
+        invalidate(item,"gpsStale",freshness(item.d)/1000 + " s");
+        changed = true;
+        continue;
+      }
       if (!held || deadline(held) > now) continue;
       clearRequest(item, "timeout", config.requestTimeoutMinutes + " min");
       changed = true;
@@ -362,7 +447,8 @@ export function createRuntime({
     nextDeadline = Infinity;
     for (const held of holds.values())
       nextDeadline = Math.min(nextDeadline, deadline(held));
-    if (!holds.size) return;
+    for (const id of fixes.keys()) nextDeadline = Math.min(nextDeadline,qualityDeadline(id));
+    if (!Number.isFinite(nextDeadline)) return;
     timer = setTimeout(() => {
       if (expireRequests()) notifyCore();
       scheduleTimeout();
@@ -511,12 +597,16 @@ export function createRuntime({
   }
   function sync() {
     versions.clear();
+    lastCommands.clear();
+    waiting.clear();
     journeys.clear();
     entryEvents.clear();
     published.clear();
     trends.clear();
     proximity.clear();
     trails.clear();
+    for (const id of fixes.keys())
+      if (!places().some(x => x.id === id)) fixes.delete(id);
     for (const id of holds.keys())
       if (!places().some((x) => x.id === id)) holds.delete(id);
     expireRequests();
@@ -527,13 +617,15 @@ export function createRuntime({
     refreshMotion(wanted);
     for (const { d, p, id } of places()) {
       const now = sample(d, p, states);
-      if (holds.has(id) && expired(holds.get(id), now, d, p))
+      observeFix({id,d,p},states.get(d.position),now,true);
+      if (holds.has(id) && (fixes.get(id).reason || expired(holds.get(id), now, d, p)))
         holds.delete(id);
       for (const suffix of ["zone", "trend"])
         wanted.add("sensor." + id + "_proximity_" + suffix);
       updateProximity(id, now, "unknown");
       if (now.pos) trails.set(id, [[...now.pos, Date.now()]]);
     }
+    scheduleTimeout();
     for (const p of config.places) {
       wanted.add(commandId(p));
       for (const name of pair("sensor.place_" + slug(p.name))) wanted.add(name);
@@ -558,6 +650,7 @@ export function createRuntime({
   function event({ data: { entity_id: key, new_state: s } }) {
     if (s?.last_updated && states.get(key)?.last_updated >= s.last_updated)
       return;
+    if (s?.attributes?.geo_wait || waiting.has(key)) observeWait(key,s);
     let changed = Date.now() >= nextDeadline && expireRequests();
     if (changed) scheduleTimeout();
     for (const { d, p, id } of places()) {
@@ -574,6 +667,27 @@ export function createRuntime({
         delete result.action;
       }
       const time = Date.now();
+      const item = {id,d,p};
+      if (key === d.position) observeFix(item,s,now);
+      const fix = fixes.get(id);
+      const homeShift = d.type === "car" && key === d.gear && fix.home &&
+        now.present && result.action === "open" && ["D","R"].includes(result.reason);
+      const rejected = !homeShift && (fix.reason || time >= fix.until);
+      if (rejected) {
+        trails.delete(id);
+        const reason = fix.reason || "gpsStale";
+        const detail = fix.detail || Math.round((time-fix.time)/1000)+" s";
+        if (key === d.position || result.action || holds.has(id)) {
+          const held = holds.has(id);
+          invalidate(item,reason,detail);
+          if (!held) log({time,id,name:d.name+" · "+p.name,source:key,reason,detail,place:p,...now,...group(p)});
+        }
+        continue;
+      }
+      if (homeShift) {
+        fix.until = time + freshness(d);
+        fix.reason = null;
+      }
       carTransition(d, p, id, key, prev, now, result, time);
       let trail = (trails.get(id) || []).filter((a) => time - a[2] < 900000);
       if (!now.pos) trail = [];
@@ -604,6 +718,7 @@ export function createRuntime({
         ...(result.reason !== "sample" ? { trail } : {}),
       };
       arbitrate(p, d, row);
+      if (!row.command) Object.assign(row,group(p));
       log(row);
     }
     if (s) states.set(key, s);
@@ -619,7 +734,7 @@ export function createRuntime({
       refreshMotion();
       changed = true;
     }
-    if (changed) notifyCore();
+    if (changed) { scheduleTimeout(); notifyCore(); }
   }
   const disconnect = ha.connect({
     snapshot(list, tz, c) {
@@ -655,7 +770,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.8.3" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.4" &&
           consumers.size > 0
         );
       } catch {

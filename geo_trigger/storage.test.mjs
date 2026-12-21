@@ -198,3 +198,21 @@ test("map preserves command paths without drawing across GPS loss or outside exc
   assert.equal(store.query({ ...query, local: false }).segments.length, 2);
   store.close();
 });
+
+test("comparison merges time order with isolated tracks and persisted entrance waits",t=>{
+  const store=openHistory(temporary(t),[],config);
+  t.after(()=>store.close());
+  const now=Date.now()-4000;
+  const first=request(now);
+  store.append(first);
+  store.append(fix(now+1000,{id:"phone",pos:[53,21]}));
+  store.append(fix(now+2000,{pos:[52.01,21]}));
+  store.append(fix(now+3000,{id:"phone",pos:[53.01,21]}));
+  first.waits=[{entry:"Gate",action:"close",end:now+2000}];
+  store.saveWaits(first);
+  const page=store.query({place:"car",compare:["phone"],map:true});
+  assert.deepEqual(page.rows.map(r=>r.id),["phone","car","phone","car"]);
+  assert.deepEqual(page.rows.at(-1).waits,first.waits);
+  assert.deepEqual(page.paths.map(p=>p.segments),[[[[52,21],[52.01,21]]],[[[53,21],[53.01,21]]]]);
+  assert.throws(()=>store.query({place:"car",compare:"phone"}));
+});
