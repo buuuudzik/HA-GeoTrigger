@@ -1,4 +1,4 @@
-import { distance, point, slug } from "./web/rules.mjs";
+import { distance, point, slug, travelGear } from "./web/rules.mjs";
 
 const fresh = 120_000,
   windowMs = 300_000;
@@ -53,7 +53,7 @@ export class Motion {
     const id = identity(d);
     const gear = states.get(d.gear)?.state?.toLowerCase();
     const fix = this.selected(d, now);
-    if (!["d", "drive"].includes(gear) || !fix || fix.time + fresh <= now) {
+    if (!travelGear(gear) || !fix || fix.time + fresh <= now) {
       this.driveUntil.delete(id);
       return;
     }

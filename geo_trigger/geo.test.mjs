@@ -71,12 +71,21 @@ test("direction, missing GPS, presence and destination", () => {
   assert.equal(go(far, state(52.001, "d", "on", 52.0007)), "open");
   assert.equal(go(far, state(52.001, "d", "on", null)), undefined);
 });
-test("D and P only inside, navigation independent", () => {
+test("only transitions between Park and D/R trigger gear actions inside", () => {
   const shift = (a, b, lat = 52) =>
     decide(d, p, state(lat, a), state(lat, b, "on", null), d.gear).action;
   assert.equal(shift("p", "D"), "open");
   assert.equal(shift("d", "P"), "close");
-  assert.equal(shift("p", "r"), undefined);
+  for (const gear of ["d", "drive", "R", "reverse"]) {
+    assert.equal(shift("park",gear), "open");
+    assert.equal(shift(gear,"park"), "close");
+    for (const other of ["r", "d", "reverse", "drive", "n", "unknown", "unavailable"]) {
+      assert.equal(shift(gear,other), undefined);
+      assert.equal(shift(other,gear), undefined);
+    }
+  }
+  assert.equal(shift("neutral","p"),undefined);
+  assert.equal(shift("park","p"),undefined);
   assert.equal(shift("p", "d", 52.001), undefined);
   assert.equal(shift("unknown", "d"), undefined);
   assert.equal(shift("p", "p"), undefined);
@@ -557,6 +566,8 @@ test("gear requests require explicit occupancy and an inside fix", () => {
   for (const [a, b] of [
     ["p", "d"],
     ["d", "p"],
+    ["p", "r"],
+    ["reverse", "park"],
   ]) {
     for (const presence of ["off", "unknown", "unavailable"])
       assert.equal(
@@ -854,6 +865,7 @@ test("D holds measured driving at zero for 60 s without rearming on repeated sto
   move(52.001);
   assert.equal(rows.speed, 0);
   assert.equal(rows.motion, "driving");
+  event(d.gear, {state:"reverse"});
   assert.equal(runtime.widgetView().statuses[0].driving, true);
   move(52.001);
   t.mock.timers.tick(49999);
@@ -913,6 +925,22 @@ test("typed car events reach individual and group pairs; crossing back restores 
   shift("d"); move(52.001); move(52.02); move(52.001);
   shift("p"); expect("parkOutside",false);
   move(52); shift("d"); shift("p"); expect("P",false);
+  shift("reverse"); expect("D",true);
+  assert.equal(r.history().rows[0].reason,"R");
+  const signals = () => view.entities.filter(row => row.kind === "open_request")
+    .map(row => row.auto_entry);
+  const started = signals();
+  assert.ok(started.every(event=>event.gear === "R"));
+  shift("D"); shift("r"); expect("D",true);
+  assert.deepEqual(signals(),started);
+  shift("park"); expect("P",false);
+  shift("R"); move(52.001); expect("departure",false);
+  move(52.02); move(52.001); move(52); expect("arrival",true);
+  shift("drive"); shift("reverse"); expect("arrival",true);
+  shift("P"); expect("parkHome",false);
+  assert.ok(signals().every(event=>event.gear==="R"));
+  shift("r"); move(52.001); move(52.02); move(52.001);
+  shift("park"); expect("parkOutside",false);
 });
 
 test("car and tracker speed inputs update independently without triggering location rules", async (t) => {

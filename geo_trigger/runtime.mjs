@@ -10,6 +10,9 @@ import {
   point,
   distance,
   decide,
+  travelGear,
+  parkGear,
+  entersPark,
   validate,
   sources,
   prefix,
@@ -218,23 +221,23 @@ export function createRuntime({
     const otherOpen = places().some(({p, id}) =>
       sensor === "sensor.place_" + slug(p.name) + "_open_request" &&
       holds.get(id)?.action === "open" && id !== event.source);
-    return { kind: event.kind, time: event.time, otherOpen };
+    return { kind: event.kind, time: event.time, gear: event.gear, otherOpen };
   }
   function carTransition(d, p, id, key, prev, now, result, time) {
     if (d.type !== "car") return;
     const trip = journeys.get(id);
     const held = holds.get(id);
-    const driving = ["d", "drive"].includes(now.gear);
-    const parked = ["p", "park"].includes(now.gear);
+    const driving = travelGear(now.gear);
+    const parked = parkGear(now.gear);
     const shift = p.drive && d.presence && now.present && key === d.gear &&
-      parked && ["d", "drive"].includes(prev.gear);
+      entersPark(prev.gear, now.gear);
     // A return across the inside boundary does not cross the outer approach ring.
     if (key === d.position && now.zone === "inside" && prev.zone === "near" &&
         trip?.left != null && time - trip.left <= 15000 && driving && d.presence && now.present && p.drive) {
-      result.reason = trip.arrived ? "arrival" : "D";
+      result.reason = trip.arrived ? "arrival" : ["r", "reverse"].includes(now.gear) ? "R" : "D";
       result.action = "open";
     }
-    if (result.reason === "D" && held?.reason === "arrival" && trip?.arrived) {
+    if (["D", "R"].includes(result.reason) && held?.reason === "arrival" && trip?.arrived) {
       // Maneuvering in the driveway must not replace the inbound trip.
       result.reason = "sample";
       delete result.action;
@@ -256,11 +259,18 @@ export function createRuntime({
     } else if (result.reason === "arrival" && result.action === "open") {
       journeys.set(id, { arrived: true });
     } else if (!now.present || !now.pos || now.zone === "outside" ||
-               parked || result.reason === "D") {
+               parked || ["D", "R"].includes(result.reason)) {
       journeys.delete(id);
     }
     if (!result.action) return;
-    const event = { kind: parkedHome ? "parkHome" : result.reason, time };
+    // D is the existing AutoEntry rule for leaving Park. Preserve saved choices
+    // and older consumers while reporting the actual gear in journey history.
+    const kind = result.reason === "R" ? "D" : result.reason;
+    const event = { kind: parkedHome ? "parkHome" : kind, time };
+    if (key === d.gear) {
+      const travel = shift ? prev.gear : now.gear;
+      if (travelGear(travel)) event.gear = ["r", "reverse"].includes(travel) ? "R" : "D";
+    }
     entryEvents.set("sensor." + id + "_open_request", event);
     entryEvents.set("sensor.place_" + slug(p.name) + "_open_request", { ...event, source: id });
   }
@@ -354,16 +364,16 @@ export function createRuntime({
     if (held.reason === "arrival")
       return (now.zone === "inside" &&
         !(d.type === "car" && p.drive && d.presence && now.present &&
-          ["d", "drive", "r", "reverse", "n", "neutral"].includes(now.gear))) ||
+          (travelGear(now.gear) || ["n", "neutral"].includes(now.gear)))) ||
         now.zone === "outside" || now.empty;
     if (held.reason === "parkOutside")
-      return now.zone !== "near" || !["p", "park"].includes(now.gear);
+      return now.zone !== "near" || !parkGear(now.gear);
     if (held.reason === "passed") return now.zone !== "outside";
     if (!now.present) return true;
-    if (held.reason === "D" || held.reason === "P") {
+    if (["D", "R", "P"].includes(held.reason)) {
       if (!p.drive || !d.presence || now.zone !== "inside") return true;
-      const parked = ["p", "park"].includes(now.gear);
-      return held.reason === "D" ? parked : !parked;
+      const parked = parkGear(now.gear);
+      return held.reason === "P" ? !parked : parked;
     }
     return now.zone !== "near";
   }
@@ -633,7 +643,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.8.0" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.1" &&
           consumers.size > 0
         );
       } catch {

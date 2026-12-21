@@ -126,7 +126,7 @@ export function validate(c) {
       check(slug(p.name) && k.length < 230 && !ids.has(k), k);
       ids.add(k);
       check(Number.isFinite(p.tolerance) && p.tolerance > 0, "tolerance > 0");
-      check(typeof p.drive === "boolean" && (!p.drive || d.gear), "D/P");
+      check(typeof p.drive === "boolean" && (!p.drive || d.gear), "P ↔ D/R");
       check(
         typeof p.navigate === "boolean" && (!p.navigate || d.destination),
         "GPS destination",
@@ -174,6 +174,10 @@ export function sample(d, p, states) {
     target: target && distance(target, p.center),
   };
 }
+export const travelGear = gear => ["d", "drive", "r", "reverse"].includes(gear);
+export const parkGear = gear => ["p", "park"].includes(gear);
+export const entersPark = (before, after) => travelGear(before) && parkGear(after);
+
 export function decide(d, p, prev, now, source) {
   if (!prev?.pos || !now.pos) return { reason: "unknown" };
   let action, reason;
@@ -188,20 +192,11 @@ export function decide(d, p, prev, now, source) {
       reason = "departure";
     }
   }
-  if (
-    p.drive &&
-    source === d.gear &&
-    now.zone === "inside" &&
-    prev.gear !== now.gear &&
-    ["p", "d", "r", "n", "park", "drive", "reverse", "neutral"].includes(
-      prev.gear,
-    )
-  ) {
-    if (["d", "drive"].includes(now.gear)) {
+  if (p.drive && source === d.gear && now.zone === "inside") {
+    if (parkGear(prev.gear) && travelGear(now.gear)) {
       action = "open";
-      reason = "D";
-    }
-    if (["p", "park"].includes(now.gear)) {
+      reason = ["r", "reverse"].includes(now.gear) ? "R" : "D";
+    } else if (entersPark(prev.gear, now.gear)) {
       action = "close";
       reason = "P";
     }

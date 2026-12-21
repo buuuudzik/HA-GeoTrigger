@@ -108,7 +108,7 @@ const words = {
   near: "Near|W pobliżu|In der Nähe|Cerca|Proche|Vicino|Perto",
   outside: "Outside|Poza strefą|Außerhalb|Fuera|Extérieur|Fuori|Fora",
   drive:
-    "Inside + occupancy · D opens, P closes|Inside + obecność · D otwiera, P zamyka|Innen + Anwesenheit · D öffnet, P schließt|Dentro + presencia · D abre, P cierra|Intérieur + présence · D ouvre, P ferme|Dentro + presenza · D apre, P chiude|Dentro + presença · D abre, P fecha",
+    "Inside + occupancy · P ↔ D/R|W domu i przy obecności · P ↔ D/R|Innen + Anwesenheit · P ↔ D/R|Dentro + presencia · P ↔ D/R|Intérieur + présence · P ↔ D/R|Dentro + presenza · P ↔ D/R|Dentro + presença · P ↔ D/R",
   navigate:
     "Require destination on arrival|Wymagaj celu przy przyjeździe|Ziel bei Ankunft erforderlich|Exigir destino al llegar|Exiger la destination à l’arrivée|Richiedi meta all’arrivo|Exigir destino à chegada",
   tolerance:
@@ -124,7 +124,7 @@ const words = {
   unknown:
     "No GPS baseline|Brak pozycji odniesienia|GPS-Referenz fehlt|Sin referencia GPS|Sans référence GPS|Senza riferimento GPS|Sem referência GPS",
   arrival: "Arrival|Przyjazd|Ankunft|Llegada|Arrivée|Arrivo|Chegada",
-  parkHome: "Parked after arrival|D → P po powrocie|Geparkt nach Ankunft|Aparcado al llegar|Stationnement au retour|Parcheggio al rientro|Estacionado no regresso",
+  parkHome: "Parked after arrival|D/R → P po powrocie|Geparkt nach Ankunft|Aparcado al llegar|Stationnement au retour|Parcheggio al rientro|Estacionado no regresso",
   parkOutside: "Parked outside|Parking przed bramą|Vor dem Tor geparkt|Aparcado fuera|Stationné devant le portail|Parcheggio esterno|Estacionado no exterior",
   passed: "Passed by|Przejazd obok|Vorbeifahrt|Paso de largo|Passage sans entrée|Passaggio senza ingresso|Passagem sem entrada",
   departure: "Departure|Wyjazd|Abfahrt|Salida|Départ|Partenza|Partida",
