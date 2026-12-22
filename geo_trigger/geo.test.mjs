@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRuntime } from "./runtime.mjs";
 import {
@@ -469,6 +469,98 @@ test("Core handoff stops REST writes across restarts and only sends derived stat
   await restored.stop();
   assert.deepEqual(calls, []);
 });
+test("position update cadence compares sources and excludes duplicate timestamps and disconnected gaps", async (t) => {
+  const dir = await mkdtemp(tmpdir() + "/geo-cadence-");
+  let sink, runtime;
+  const start = () => createRuntime({ file: dir + "/state", ha: { connect(x) { sink = x; } },
+    request: async () => ({ ok: true }) });
+  runtime = start();
+  t.after(async () => { await runtime.stop(); await rm(dir, { recursive: true, force: true }); });
+  const tracker = { type: "tracker", name: "Phone", position: "device_tracker.phone", places: [] };
+  await runtime.configure({ ...c, devices: [{ ...d, places: [] }, tracker] });
+  const time = Date.now() - 600000;
+  const update = (entity_id, seconds, state = gps(52)) => sink.event({ data: {
+    entity_id, new_state: { ...state, last_updated: new Date(time + seconds * 1000).toISOString() },
+  } });
+  const snapshot = () => sink.snapshot([], null, {});
+  const stats = () => runtime.panel().positionCadence;
+  snapshot();
+  update(d.position, 0);
+  update(tracker.position, 5);
+  update(d.position, 10);
+  update(d.position, 10);
+  update(d.position, 30, { state: "unavailable" });
+  update(d.position, 40);
+  update(tracker.position, 50);
+  sink.connection(false, "offline");
+  snapshot();
+  update(d.position, 300);
+  update(d.position, 320);
+  assert.deepEqual(stats(), {
+    [d.position]: { count: 3, min: 10000, max: 30000, avg: 20000 },
+    [tracker.position]: { count: 1, min: 45000, max: 45000, avg: 45000 },
+  });
+  assert.ok(!Object.hasOwn(runtime.widgetView(), "positionCadence"));
+  await runtime.stop();
+  runtime = start();
+  snapshot();
+  update(d.position, 500);
+  assert.equal(stats()[d.position].count, 3);
+});
+
+test("resuming from Park in near needs two approaching GPS steps and emits one typed arrival", async (t) => {
+  const dir = await mkdtemp(tmpdir() + "/geo-resume-");
+  let sink, live;
+  const r = createRuntime({ file: dir + "/state", ha: { connect(x) { sink = x; } } });
+  t.after(async () => {
+    await r.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await r.configure(c);
+  await new Promise(resolve => r.subscribeEntities(view => { live = view; resolve(); }));
+  sink.snapshot([
+    { entity_id: d.position, ...gps(52.0018) },
+    { entity_id: d.destination, ...gps(52) },
+    { entity_id: d.presence, state: "off" },
+    { entity_id: d.gear, state: "p" },
+  ], null, {});
+  const send = (entity_id, new_state) => sink.event({ data: { entity_id, new_state } });
+  const move = lat => send(d.position, gps(lat));
+  const gear = state => send(d.gear, { state });
+  const command = () => r.panel().groups[0].command;
+  gear("d");
+  move(52.0017); move(52.0016); move(52.0015);
+  assert.equal(command(), "idle");
+  gear("p");
+  send(d.presence, { state: "on" });
+  send(d.destination, gps(52.02));
+  gear("d");
+  move(52.0014); move(52.0013); move(52.0012);
+  assert.equal(command(), "idle");
+  send(d.destination, gps(52));
+  move(52.00155); move(52.0016);
+  assert.equal(command(), "idle");
+  move(52.0015); move(52.00149);
+  assert.equal(command(), "idle");
+  move(52.00136);
+  assert.equal(command(), "open");
+  for (const id of ["sensor.place_dom_open_request", "sensor.car_lodz_1_place_dom_open_request"]) {
+    const output = live.entities.find(e => e.id === id);
+    assert.equal(output.auto_entry?.kind, "resumedArrival");
+  }
+  move(52.0012);
+  assert.equal(r.history().rows.filter(row => row.reason === "arrival").length, 1);
+  sink.snapshot([
+    { entity_id: d.position, ...gps(52.0012) },
+    { entity_id: d.destination, ...gps(52) },
+    { entity_id: d.presence, state: "on" },
+    { entity_id: d.gear, state: "d" },
+  ], null, {});
+  assert.equal(command(), "idle");
+  move(52.0003);
+  assert.equal(command(), "idle");
+});
+
 test("arrival survives horizon, parking before the gate closes and occupancy loss clears", async () => {
   const file = (await mkdtemp(tmpdir() + "/geo-")) + "/state";
   let sink;

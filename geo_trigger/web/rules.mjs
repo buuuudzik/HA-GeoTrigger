@@ -177,13 +177,14 @@ export function sample(d, p, states) {
 export const travelGear = gear => ["d", "drive", "r", "reverse"].includes(gear);
 export const parkGear = gear => ["p", "park"].includes(gear);
 export const entersPark = (before, after) => travelGear(before) && parkGear(after);
+export const destinationMatches = (p, now) => !p.navigate || (now.target != null && now.target <= p.tolerance);
 
 export function decide(d, p, prev, now, source) {
   if (!prev?.pos || !now.pos) return { reason: "unknown" };
   let action, reason;
   if (source === d.position) {
     if (prev.meters > p.near && now.zone === "near") {
-      if (p.navigate && (now.target === null || now.target > p.tolerance))
+      if (!destinationMatches(p, now))
         return { reason: "destination" };
       action = "open";
       reason = "arrival";

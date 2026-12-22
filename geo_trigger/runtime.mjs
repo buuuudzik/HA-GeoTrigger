@@ -13,6 +13,7 @@ import {
   travelGear,
   parkGear,
   entersPark,
+  destinationMatches,
   validate,
   sources,
   prefix,
@@ -26,6 +27,8 @@ export function createRuntime({
   request = fetch,
 }) {
   const motion = new Motion();
+  const lastPositionUpdate = new Map();
+  let positionCadence = new Map();
   let motionTimer;
   const holds = new Map(),
     versions = new Map();
@@ -47,8 +50,10 @@ export function createRuntime({
     config = validate(data.config);
     native = data.native === true;
     motion.recent = new Map(data.recent || []);
+    positionCadence = new Map(data.positionCadence || []);
     legacy = data.logs ?? [];
     for (const [id, held] of data.holds || []) {
+      if (held.resumed) continue;
       // Older versions only recorded the activation time in the journey log.
       held.startedAt ??= legacy.find((r) =>
         r.id === id && r.action === held.action && r.status === "active"
@@ -75,9 +80,12 @@ export function createRuntime({
     return done;
   }
   async function persist(c = config) {
+    const positions = new Set(c.devices.map(d => d.position));
     await writeFile(
       file + ".tmp",
-      JSON.stringify({ config: c, native, recent: [...motion.recent], holds: [...holds] }),
+      JSON.stringify({ config: c, native, recent: [...motion.recent], holds: [...holds],
+        positionCadence: [...positionCadence].filter(([id]) => positions.has(id)),
+      }),
       {
         mode: 0o600,
       },
@@ -137,6 +145,25 @@ export function createRuntime({
       }, 500);
       saveTimer.unref();
     }
+  }
+  function observePositionUpdate(id, state) {
+    if (!connected || !point(state)) return;
+    const received = Date.now();
+    const time = state.last_updated ? Date.parse(state.last_updated) : received;
+    if (!Number.isFinite(time) || time > received + 5000) return;
+    const last = lastPositionUpdate.get(id);
+    if (last != null && time <= last) return;
+    lastPositionUpdate.set(id, time);
+    if (last == null) return;
+    const gap = time - last;
+    const stats = positionCadence.get(id);
+    positionCadence.set(id, stats ? {
+      count: stats.count + 1,
+      min: Math.min(stats.min, gap),
+      max: Math.max(stats.max, gap),
+      total: stats.total + gap,
+    } : { count: 1, min: gap, max: gap, total: gap });
+    scheduleSave();
   }
   const places = () =>
     config.devices.flatMap((d) =>
@@ -246,15 +273,19 @@ export function createRuntime({
     };
   }
   // Only live transitions may authorize an unlock. Never restore these from disk.
-  const journeys = new Map(), entryEvents = new Map();
+  const journeys = new Map(), entryEvents = new Map(), resumedApproaches = new Map();
   function entryEvent(sensor) {
     const event = entryEvents.get(sensor);
     if (!event || !sensor.startsWith("sensor.place_")) return event;
     // A close from one car must never override another holder of the shared gate.
-    const otherOpen = places().some(({p, id}) =>
+    const others = places().filter(({p, id}) =>
       sensor === "sensor.place_" + slug(p.name) + "_open_request" &&
       holds.get(id)?.action === "open" && id !== event.source);
-    return { kind: event.kind, time: event.time, gear: event.gear, vehicle: event.vehicle, otherOpen };
+    const { source, ...signal } = event;
+    return { ...signal,
+      otherOpen: others.some(({id}) => !holds.get(id).resumed),
+      ...(others.some(({id}) => holds.get(id).resumed) && { otherResumed: true }),
+    };
   }
   // Position events alone refresh this clock. Gear, speed and presence do not.
   const fixes = new Map();
@@ -281,12 +312,17 @@ export function createRuntime({
       reason === "gpsRecovery" ? String(recovery) : undefined;
     // A long park at a known home does not invalidate an explicit gear change.
     const home = !!(valid && reading.zone === "inside" && (!reason || old?.home || (snapshot && !old)));
-    fixes.set(id,{time:Number.isFinite(time) ? time : now, recovery, reason, detail, home,
+    fixes.set(id,{time:Number.isFinite(time) ? time : now, recovery, reason, detail, home, accuracy,
       until: reason ? 0 : Math.min(now,time)+maxGap});
   }
   function invalidate(item, reason, detail) {
     const {id,d,p} = item;
     journeys.delete(id);
+    const approach = resumedApproaches.get(id);
+    if (approach) {
+      approach.fix = null;
+      approach.steps = 0;
+    }
     const sensor = "sensor." + id + "_open_request";
     const previous = entryEvents.get(sensor);
     const cancel = previous && !["vacant","unreliable","inside"].includes(previous.kind);
@@ -298,6 +334,39 @@ export function createRuntime({
     if (holds.has(id)) clearRequest(item,reason,detail);
     else if (cancel) publishGroup(p);
   }
+    function resumeApproach(d, p, id, key, prev, now, fix, result, time) {
+      if (d.type !== "car") return;
+      if (!now.present || !travelGear(now.gear) || (now.pos && now.zone !== "near")) {
+        resumedApproaches.delete(id);
+        return;
+      }
+      if (key === d.gear && parkGear(prev.gear) && now.zone === "near")
+        resumedApproaches.set(id, { started: time, expires: time + 3 * freshness(d), fix: null, steps: 0 });
+      const candidate = resumedApproaches.get(id);
+      if (!candidate) return;
+      if (time >= candidate.expires || holds.get(id)?.reason === "arrival") {
+        resumedApproaches.delete(id);
+        return;
+      }
+      if (!destinationMatches(p, now) || fix.reason || time >= fix.until) {
+        candidate.fix = null;
+        candidate.steps = 0;
+        return;
+      }
+      if (key !== d.position || fix.time < candidate.started) return;
+      const last = candidate.fix;
+      if (!last) {
+        candidate.fix = { meters: now.meters, accuracy: fix.accuracy };
+        return;
+      }
+      const delta = last.meters - now.meters;
+      if (Math.abs(delta) < Math.max(5, last.accuracy + fix.accuracy)) return;
+      candidate.fix = { meters: now.meters, accuracy: fix.accuracy };
+      candidate.steps = delta > 0 ? candidate.steps + 1 : 0;
+      if (candidate.steps < 2) return;
+      resumedApproaches.delete(id);
+      Object.assign(result, { reason: "arrival", action: "open", resumed: true });
+    }
   function qualityDeadline(id) {
     const event = entryEvents.get("sensor."+id+"_open_request");
     if (!holds.has(id) && (!event || ["vacant","unreliable","inside"].includes(event.kind))) return Infinity;
@@ -355,7 +424,7 @@ export function createRuntime({
     // D is the existing AutoEntry rule for leaving Park. "inside" is only
     // a cancellation signal and must never be treated as an actuator command.
     const kind = entering ? "inside" : result.reason === "R" ? "D" : result.reason;
-    const event = { kind: parkedHome ? "parkHome" : kind, time, vehicle };
+    const event = { kind: parkedHome ? "parkHome" : result.resumed ? "resumedArrival" : kind, time, vehicle };
     if (key === d.gear) {
       const travel = shift ? prev.gear : now.gear;
       if (travelGear(travel)) event.gear = ["r", "reverse"].includes(travel) ? "R" : "D";
@@ -511,6 +580,7 @@ export function createRuntime({
       else holds.set(id, {
         action,
         reason,
+        ...(row.resumed && { resumed: true }),
         startedAt: held?.action === action ? held.startedAt : row.time,
       });
     } else {
@@ -600,6 +670,7 @@ export function createRuntime({
     lastCommands.clear();
     waiting.clear();
     journeys.clear();
+    resumedApproaches.clear();
     entryEvents.clear();
     published.clear();
     trends.clear();
@@ -607,8 +678,8 @@ export function createRuntime({
     trails.clear();
     for (const id of fixes.keys())
       if (!places().some(x => x.id === id)) fixes.delete(id);
-    for (const id of holds.keys())
-      if (!places().some((x) => x.id === id)) holds.delete(id);
+    for (const [id, held] of holds)
+      if (held.resumed || !places().some((x) => x.id === id)) holds.delete(id);
     expireRequests();
     scheduleTimeout();
     if (!connected) return notifyCore();
@@ -670,6 +741,7 @@ export function createRuntime({
       const item = {id,d,p};
       if (key === d.position) observeFix(item,s,now);
       const fix = fixes.get(id);
+      resumeApproach(d, p, id, key, prev, now, fix, result, time);
       const homeShift = d.type === "car" && key === d.gear && fix.home &&
         now.present && result.action === "open" && ["D","R"].includes(result.reason);
       const rejected = !homeShift && (fix.reason || time >= fix.until);
@@ -725,7 +797,10 @@ export function createRuntime({
     else states.delete(key);
     const affected = config.devices.filter(d => d.position === key || d.gear === key || d.speedEntity === key);
     if (affected.length) {
-      if (affected.some(d => d.position === key) && motion.observe(key, s)) scheduleSave();
+      if (affected.some(d => d.position === key)) {
+        observePositionUpdate(key, s);
+        if (motion.observe(key, s)) scheduleSave();
+      }
       for (const d of affected) {
         if (d.speedEntity === key) motion.updateSpeed(d, s);
         if (motion.remember(d)) scheduleSave();
@@ -738,6 +813,7 @@ export function createRuntime({
   }
   const disconnect = ha.connect({
     snapshot(list, tz, c) {
+      lastPositionUpdate.clear();
       states = new Map(list.map((s) => [s.entity_id, s]));
       home = [c.latitude, c.longitude];
       connected = true;
@@ -747,6 +823,7 @@ export function createRuntime({
     event,
     connection(ok, detail) {
       connected = ok;
+      if (!ok) lastPositionUpdate.clear();
       notifyCore();
       log({ reason: "disconnected", detail });
     },
@@ -770,7 +847,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.8.4" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.5" &&
           consumers.size > 0
         );
       } catch {
@@ -782,6 +859,10 @@ export function createRuntime({
       return enqueue(async () => {
         await persist(c);
         config = c;
+        const positions = new Set(c.devices.map(d => d.position));
+        for (const map of [positionCadence, lastPositionUpdate])
+          for (const id of map.keys())
+            if (!positions.has(id)) map.delete(id);
         history.prune(config);
         log({ reason: "saved" });
         sync();
@@ -801,6 +882,8 @@ export function createRuntime({
       groups: config.places.map(group),
       config,
       historyBytes: history.bytes(),
+      positionCadence: Object.fromEntries([...positionCadence].map(([id, { count, min, max, total }]) =>
+        [id, { count, min, max, avg: total / count }])),
       statuses: widgetStatuses().map(({entities, ...status}) => status),
       home,
       connected,

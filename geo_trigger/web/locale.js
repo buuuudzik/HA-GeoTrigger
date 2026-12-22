@@ -10,6 +10,13 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  cadenceDevice: "Device|Urządzenie|Gerät|Dispositivo|Appareil|Dispositivo|Dispositivo",
+  positionCadence: "Location update intervals|Odstępy między aktualizacjami lokalizacji|Intervalle der Standortaktualisierung|Intervalos de actualización de ubicación|Intervalles de mise à jour de la position|Intervalli di aggiornamento della posizione|Intervalos de atualização da localização",
+  positionCadenceHint: "Based on valid locations observed since the update. Gaps while disconnected from Home Assistant are excluded.|Na podstawie prawidłowych pozycji odebranych od aktualizacji dodatku. Przerwy w połączeniu z Home Assistantem nie są liczone.|Seit dem Update empfangene gültige Positionen. Verbindungsunterbrechungen zu Home Assistant zählen nicht.|Se basa en posiciones válidas recibidas desde la actualización. Se excluyen las desconexiones de Home Assistant.|Positions valides reçues depuis la mise à jour. Les coupures de connexion à Home Assistant sont exclues.|Posizioni valide ricevute dall’aggiornamento. Le disconnessioni da Home Assistant sono escluse.|Posições válidas recebidas desde a atualização. As desconexões do Home Assistant são excluídas.",
+  cadenceMin: "Min.|Min.|Min.|Mín.|Min.|Min.|Mín.",
+  cadenceAvg: "Average|Średnia|Mittelwert|Media|Moyenne|Media|Média",
+  cadenceMax: "Max.|Maks.|Max.|Máx.|Max.|Max.|Máx.",
+  cadenceCount: "Intervals|Liczba odstępów|Intervalle|Intervalos|Intervalles|Intervalli|Intervalos",
   play: "Play|Odtwórz|Abspielen|Reproducir|Lire|Riproduci|Reproduzir",
   pause: "Pause|Pauza|Pause|Pausa|Pause|Pausa|Pausa",
   overview: "Overview|Przegląd|Übersicht|Vista general|Vue d’ensemble|Panoramica|Visão geral",

@@ -32,6 +32,29 @@ main {
   padding: 20px;
   margin: auto;
 }
+.cadence-scroll {
+  overflow-x: auto;
+}
+.position-cadence table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.position-cadence th,
+.position-cadence td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #cbd9df;
+  text-align: right;
+  white-space: nowrap;
+}
+.position-cadence th:first-child {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.position-cadence small {
+  display: block;
+  font-weight: normal;
+}
 button,
 input,
 select {

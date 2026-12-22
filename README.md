@@ -1,4 +1,4 @@
-# GeoTrigger 0.7.3
+# GeoTrigger 0.8.5
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -44,6 +44,9 @@ In **Settings**, set the timeout for open and close requests in whole minutes (d
 | Event | Lifetime |
 |---|---|
 | Enter near from farther away | Open through near and horizon. Entering inside releases the approach request and cancels pending departure closing for that source. Only gear changes can request opening there. Parking in near during arrival closes the gate. A jump straight to inside does not open. |
+| Resume driving after parking in near | A live P → D/R shift with confirmed occupancy arms a new approach. Two clear reductions in distance on fresh GPS fixes within Near request a resumed arrival. The configured destination filter still applies. |
+
+**Devices → Location update intervals** compares the minimum, average and maximum interval, plus the sample count, for each location source. It uses valid updates received by the add-on, excludes Home Assistant disconnects and keeps the totals across restarts without backfilling history.
 | Leave horizon before reaching inside | Close until returning within horizon. |
 | Occupancy switches to off in near or horizon during arrival | Release the arrival request without requesting close. Unknown occupancy alone never triggers close. |
 | P → D/R inside, gear mode enabled, occupancy sensor on | Open until leaving inside, P or loss of occupancy |
@@ -100,6 +103,10 @@ zone: Dom
 
 ## Polski
 
+Po postoju w strefie **Blisko** zmiana P → D/R przy potwierdzonej obecności uzbraja dojazd. Dwa wyraźne zbliżenia według świeżych odczytów GPS w tej strefie zgłaszają wznowiony przyjazd. Ustawiony filtr celu nawigacji nadal obowiązuje.
+
+W zakładce **Urządzenia** tabela porównuje minimalny, średni i maksymalny odstęp między prawidłowymi aktualizacjami lokalizacji oraz podaje liczbę zmierzonych odstępów. Statystyki są zapisywane, ale nie obejmują przerw w połączeniu ani danych historycznych sprzed aktualizacji.
+
 Od wersji 0.8.1 zmiany P → D i P → R korzystają z jednej reguły wyjazdu. D → P i R → P uruchamiają odpowiednią regułę parkowania. Manewry D ↔ R oraz przejścia przez N nie generują dodatkowych poleceń. W historii widoczny jest rzeczywisty bieg.
 
 W edycji auta lub lokalizatora można wybrać opcjonalną encję prędkości. Aktualny odczyt, także zero, ma pierwszeństwo. Po 2 minutach bez aktualizacji lub przy nieprawidłowym odczycie aplikacja korzysta z GPS. Jednostki obejmują km/h (także domyślnie), m/s, mph i węzły. Wybierz czujnik spoza GeoTrigger. Duże skoki szacowanej prędkości wymagają potwierdzenia kolejnym pomiarem.
@@ -154,6 +161,9 @@ Dziennik tras domyślnie pokazuje ostatnie 60 minut. Otwiera mapę z osią czasu
 
 ## Deutsch
 
+Nach dem Parken in der Nahzone meldet GeoTrigger eine erneute Ankunft, wenn nach P → D/R eine Person erkannt ist und GPS die Annäherung bestätigt.
+Unter **Geräte** stehen Minimum, Mittelwert, Maximum und Anzahl der Standortintervalle pro Quelle.
+
 Drehende Räder zeigen Fahrt an, Wärmewellen eine Fahrt in den letzten 5 Minuten. Widgets zeigen Geschwindigkeit und Bewegung. Ein gelber Hinweis bleibt nach der letzten erkannten Fahrt 5 Minuten sichtbar.
 
 Jedes Auto und jeder Tracker meldet GPS-Geschwindigkeit, Bewegungsart, aktuelle Fahrt und Fahrten in den letzten 5 Minuten. Bis 6 km/h gilt Bewegung als Gehen, darüber als Fahren. Nach dem Integrationsupdate Home Assistant Core neu starten. Kurze GPS-Abschnitte werden zeitlich gewichtet. Nach erkannter Fahrt bleibt der Fahrstatus bei 0 km/h in D/R bis zu 60 Sekunden aktiv. Ein Gangwechsel beendet diese Zeit.
@@ -167,6 +177,9 @@ Integration in der App installieren und Core neu starten. Ohne YAML GeoTrigger u
 Füge das Repository oben hinzu und installiere und starte GeoTrigger. Wähle Auto oder GPS-Tracker, eine Position mit den Attributen `latitude` und `longitude` oder `location` (Android) / `Location` (iOS) und einen benannten Ort. Klicke auf die Karte und speichere drei Radien in Metern. Eintritt in „near“ fordert Öffnen an, Austritt aus „inside“ Schließen. Beim Auto sind Anwesenheit (on), Zieltoleranz bei Ankunft und P ↔ D/R im Innenkreis optional. Orte separat erstellen und Geräte zuordnen. Öffnen hat Vorrang. Den gemeinsamen Sensor von "false" auf "true" auslösen. Siehe YAML oben. Das Fahrtenbuch zeigt die Route. Einstellungen bieten Sprache, JSON-Sicherung und Karten. Für Karten geo_trigger: eintragen, Core neu starten und das JS-Modul registrieren.
 
 ## Español
+
+Tras aparcar en la zona cercana, GeoTrigger notifica una llegada al reanudar la marcha si hay ocupación confirmada y el GPS confirma el acercamiento.
+En **Dispositivos** se comparan el mínimo, la media, el máximo y el número de intervalos de actualización por fuente.
 
 Las ruedas giran al circular. Las ondas de calor indican conducción en los últimos 5 minutos. Los widgets muestran velocidad y movimiento. El aviso ámbar se mantiene 5 minutos desde la última detección de conducción.
 
@@ -182,6 +195,9 @@ Añade el repositorio, instala e inicia GeoTrigger. Elige coche o localizador, p
 
 ## Français
 
+Après un stationnement dans la zone proche, GeoTrigger signale une arrivée à la reprise de la conduite si la présence est confirmée et si le GPS confirme l’approche.
+Dans **Appareils**, comparez le minimum, la moyenne, le maximum et le nombre d’intervalles par source.
+
 Les roues tournent en roulant. Les vagues de chaleur signalent une conduite dans les 5 dernières minutes. Les widgets affichent la vitesse et le mouvement. Le badge orange reste visible 5 minutes après la dernière détection de conduite.
 
 Chaque voiture et traceur indique la vitesse GPS, le type de mouvement, la conduite actuelle et celle des 5 dernières minutes. Jusqu’à 6 km/h le mouvement correspond à la marche, au-delà à la conduite. Redémarrez Home Assistant Core après la mise à jour de l’intégration. Les courts segments GPS sont pondérés par leur durée. Après détection de la conduite, le véhicule en D/R conserve cet état à 0 km/h pendant 60 secondes au maximum ou jusqu’au changement de rapport.
@@ -196,6 +212,9 @@ Ajoutez le dépôt, installez et démarrez GeoTrigger. Choisissez voiture ou bal
 
 ## Italiano
 
+Dopo una sosta nella zona vicina, GeoTrigger segnala un arrivo alla ripartenza se la presenza è confermata e il GPS conferma l’avvicinamento.
+In **Dispositivi** si confrontano minimo, media, massimo e numero di intervalli per sorgente.
+
 Le ruote girano durante la guida. Le onde di calore indicano la guida negli ultimi 5 minuti. I widget mostrano velocità e movimento. L’avviso ambra resta visibile per 5 minuti dopo l’ultimo rilevamento di guida.
 
 Ogni auto e localizzatore indica velocità GPS, tipo di movimento, guida attuale e negli ultimi 5 minuti. Fino a 6 km/h il movimento è considerato camminata, oltre tale soglia è considerato guida. Riavvia Home Assistant Core dopo aver aggiornato l’integrazione. I brevi tratti GPS sono ponderati per durata. Dopo il rilevamento della guida, in D/R lo stato di guida a 0 km/h resta attivo per un massimo di 60 secondi o fino al cambio di marcia.
@@ -209,6 +228,9 @@ Installa l’integrazione nell’app e riavvia Core. Senza YAML aggiungi GeoTrig
 Aggiungi il repository, installa e avvia GeoTrigger. Scegli auto o localizzatore, posizione con attributi `latitude` e `longitude` o `location` (Android) / `Location` (iOS) e un luogo con nome. Clicca sulla mappa e salva i tre raggi in metri. Entrare in «near» richiede apertura, uscire da «inside» richiede chiusura. Per l’auto sono opzionali presenza (on), tolleranza della destinazione all’arrivo e P ↔ D/R all’interno. Crea luoghi e associa i dispositivi. L’apertura ha priorità. Usa il passaggio da "false" a "true" del sensore condiviso. Vedi YAML sopra. Percorsi mostra il tragitto. Impostazioni offre lingua, backup JSON e schede. Per le schede aggiungi geo_trigger: alla configurazione, riavvia Core e registra il modulo JS.
 
 ## Português
+
+Após estacionar na zona próxima, o GeoTrigger sinaliza uma chegada ao retomar a marcha se houver ocupação confirmada e o GPS confirmar a aproximação.
+Em **Dispositivos**, compare o mínimo, a média, o máximo e a quantidade de intervalos por fonte.
 
 As rodas giram durante a condução. As ondas de calor indicam condução nos últimos 5 minutos. Os widgets mostram a velocidade e o movimento. O aviso âmbar permanece visível durante 5 minutos após a última deteção de condução.
 

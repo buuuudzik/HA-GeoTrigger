@@ -69,6 +69,22 @@ const button = (id, label, cls = "") =>
 const title = (label, extra = "") =>
   `<div class="row"><h2>${label}</h2>${extra}</div>`;
 const meters = (x) => (x == null ? "—" : Math.round(x) + " m");
+function positionCadence() {
+  const rows = data.config.devices.map(d => ({ d, stats: data.positionCadence?.[d.position] }))
+    .sort((a, b) => (a.stats?.avg ?? Infinity) - (b.stats?.avg ?? Infinity) || a.d.name.localeCompare(b.d.name, lang));
+  const duration = (ms) => {
+    if (ms == null) return "—";
+    const [unit, scale] = ms >= 3600000 ? ["hour", 3600000] : ms >= 60000 ? ["minute", 60000] : ["second", 1000];
+    return new Intl.NumberFormat(lang, { style: "unit", unit, maximumFractionDigits: 2 }).format(ms / scale);
+  };
+  return `<article class="position-cadence"><h3>⏱ ${tr("positionCadence")}</h3>
+    <p>${tr("positionCadenceHint")}</p><div class="cadence-scroll"><table>
+      <thead><tr>${["cadenceDevice", "cadenceMin", "cadenceAvg", "cadenceMax", "cadenceCount"].map(key => `<th scope="col">${tr(key)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(({ d, stats }) => `<tr><th scope="row">${d.type === "car" ? "🚙" : "📍"} ${esc(d.name)}<small>${esc(d.position)}</small></th>
+      ${["min", "avg", "max"].map(key => `<td>${esc(duration(stats?.[key]))}</td>`).join("")}
+      <td>${esc((stats?.count ?? 0).toLocaleString(lang))}</td></tr>`).join("")}</tbody>
+    </table></div></article>`;
+}
 function render() {
   activeMap?.remove();
   activeMap = null;
@@ -105,6 +121,7 @@ function render() {
       button("car", "＋ " + tr("car"), "primary") +
         button("tracker", "＋ " + tr("tracker")),
     ) +
+    (data.config.devices.length ? positionCadence() : "") +
     data.config.devices
       .map(
         (d, i) =>
