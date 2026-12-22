@@ -82,8 +82,6 @@ const paths = {
   nav: '<path d="m3 10 18-7-7 18-2-9-9-2Z"/>',
   person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/>',
   speed: '<path d="M3 18a10 10 0 1 1 18 0H3Zm9-4 5-6"/><circle cx="12" cy="14" r="1"/>',
-  history: '<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2"/>',
-  gear: '<path d="M5 4v16M12 4v16M19 4v8H5"/>',
   approaching: '<path d="M3 12h16m-6-6 6 6-6 6M22 5v14"/>',
   departing: '<path d="M3 12h16M9 6l-6 6 6 6M22 5v14"/>',
   stable: '<path d="M5 9h14M5 15h14"/>',
@@ -109,11 +107,16 @@ function vehicle(item) {
   </svg>`;
 }
 const motionStyle = `
-.movement{display:flex;flex-wrap:wrap;gap:7px 10px;margin-top:10px;font:550 12px/1.4 system-ui,sans-serif}
-.movement span{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 9px;border-radius:9px;color:var(--secondary-text-color,#536b7a);background:var(--secondary-background-color,#edf3f6)}
-.movement svg{width:16px;height:16px;flex:none}
-.marker svg.vehicle{width:48px;height:34px}
-.movement svg.vehicle{width:35px;height:25px}
+.movement{display:inline-flex;align-items:center;gap:6px;color:var(--secondary-text-color,#536b7a);white-space:nowrap;font:550 12px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.movement>svg{width:16px;height:16px;flex:none}
+.vehicle-symbol{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.vehicle-symbol>svg{width:30px;height:30px}
+.vehicle-symbol>svg.vehicle{width:48px;height:34px}
+.vehicle-symbol>.occupant{position:absolute;right:-2px;bottom:2px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#08634c;color:white}
+.vehicle-symbol>.occupant svg{width:11px;height:11px}
+.movement .vehicle-symbol>svg{height:25px;width:25px}
+.movement .vehicle-symbol>svg.vehicle{width:42px}
+.movement.moving{font-weight:700}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes heat{from{transform:translateY(1px);opacity:.65}to{transform:translateY(-3px);opacity:1}}
 @media(prefers-reduced-motion:no-preference){
@@ -122,20 +125,21 @@ const motionStyle = `
   .warm g:first-child path:nth-child(2){animation-delay:-.55s}
   .warm g:first-child path:nth-child(3){animation-delay:-1.1s}
 }
-.movement .moving{background:#d9f5eb;color:#08634c}
-.movement .recent{background:#ffedc2;color:#784100;font-weight:700}
 `;
+function vehicleSymbol(item, label, graphic) {
+  const occupant = item.kind === "car" && item.occupied === true
+    ? `<span class="occupant" role="img" aria-label="${label("occupied")}" title="${label("occupied")}">${icon("person")}</span>`
+    : "";
+  return `<span class="vehicle-symbol">${graphic}${occupant}</span>`;
+}
 function movement(item, label, language, hasMarker = false) {
-  if (typeof item.drivingLast5Min !== "boolean") return "";
-  const moving = item.driving || item.motion === "walking";
+  const graphic = !hasMarker && (vehicle(item) || (item.kind === "car" && item.occupied === true && icon("car")));
   const speed = Number.isFinite(item.speed)
-    ? label(item.driving ? "driving" : item.motion === "walking" ? "walking" : "stationary") +
-      " · " + item.speed.toLocaleString(language, {maximumFractionDigits: 2}) + " km/h"
-    : label("noSpeed");
-  return `<div class="movement">
-    <span class="${moving ? "moving" : ""}">${(!hasMarker && vehicle(item)) || icon("speed")}${speed}</span>
-    <span class="${item.drivingLast5Min ? "recent" : ""}">${icon("history")}${label(item.drivingLast5Min ? "recentDrive" : "noRecentDrive")}</span>
-  </div>`;
+    ? escape(item.speed.toLocaleString(language, {maximumFractionDigits: 2})) + " km/h"
+    : "";
+  if (!speed && !graphic) return "";
+  const moving = item.driving || item.motion === "walking";
+  return `<span class="movement${moving ? " moving" : ""}">${graphic ? vehicleSymbol(item, label, graphic) : icon("speed")}${speed}</span>`;
 }
 const proximityStyle = `
 :host{display:block;color:var(--primary-text-color,#153343);font:14px/1.4 system-ui,sans-serif}
@@ -152,7 +156,7 @@ section+section{padding-top:16px;margin-top:16px;border-top:1px solid var(--divi
 .chip{background:var(--secondary-background-color,#edf3f6);padding:4px 9px;border-radius:9px;font-size:12px;font-weight:550;min-width:0}
 .chip.muted>span,.chip.stable>span{color:var(--secondary-text-color,#626d75)}
 .chip svg{width:15px;height:15px}
-.approaching,.yes{background:#d9f5eb;color:#08634c}
+.approaching{background:#d9f5eb;color:#08634c}
 .departing{background:#ffead9;color:#984619}
 .route{background:#e2eeff;color:#18549a}
 .track,.labels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -187,7 +191,7 @@ function proximity(item, byPlace, label, language) {
   const auto = vehicle(item);
   const inset = auto ? "min(25px,50%)" : "min(17px,50%)";
   const marker = `<span class="marker" style="left:clamp(${inset},${pos * 100}%,calc(100% - ${inset}))">
-    ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${auto || icon(type)}</span>`;
+    ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${vehicleSymbol(item, label, auto || icon(type))}</span>`;
   const bands = zones
     .map(
       (key) =>
@@ -211,21 +215,14 @@ function proximity(item, byPlace, label, language) {
     item.navigation === "matched" && item.destinationName
       ? escape(item.destinationName)
       : label(item.navigation === "elsewhere" ? "elsewhere" : "noDestination");
+  const speed = movement(item, label, language, known);
+  const details = (car ? chip("nav", dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "muted") : "") + speed;
   return `<section>
     <div class="status"><h3>${icon(byPlace ? type : "tracker")}${escape(byPlace ? item.device : item.zone)}</h3>
       ${known ? chip(trend, label(trend), trend) + `<span class="distance">${formatted} ${item.meters >= 1000 ? "km" : "m"}</span>` : ""}
     </div>
-    ${known ? `<div class="track" role="img" aria-label="${label(item.value)} · ${escape(item.zone)}">${bands}</div><div class="labels">${labels}</div>` : `<p class="missing">${label("noGPS")}</p>`}
-    ${
-      car
-        ? `<div class="data">
-      ${chip("nav", dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "muted")}
-      ${chip("person", item.occupied == null ? label("presence") + " · —" : label(item.occupied ? "occupied" : "vacant"), item.occupied ? "yes" : item.occupied === false ? "muted" : "", label("presence"))}
-      ${chip("gear", label("gear") + " · " + escape(gear))}
-    </div>`
-        : ""
-    }
-    ${movement(item, label, language, known)}
+    ${known ? `<div class="track" role="img" aria-label="${label(item.value)} · ${escape(item.zone)}${car && item.occupied === true ? " · " + label("occupied") : ""}">${bands}</div><div class="labels">${labels}</div>` : `<p class="missing">${label("noGPS")}</p>`}
+    ${details ? `<div class="data">${details}</div>` : ""}
   </section>`;
 }
 
@@ -375,6 +372,7 @@ class GeoCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>:host{display:block;color:var(--primary-text-color,#202931)}
       ha-card{display:block;padding:14px}h2{font-size:1.04rem;margin:0 0 8px}p{margin:4px 0}
       ${motionStyle}
+      .summary + .movement{margin-top:5px}
       .summary{display:flex;justify-content:space-between;gap:8px}section{overflow-wrap:anywhere;border-top:1px solid var(--divider-color,#dce1e4);padding:7px 0}
       strong{font-variant-numeric:tabular-nums;text-align:end}</style>
       <ha-card><h2>${escape(title)}</h2><div role="status">${contents}</div></ha-card>`;
