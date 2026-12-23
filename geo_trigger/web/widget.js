@@ -83,7 +83,6 @@ const paths = {
   speed: '<path d="M3 18a10 10 0 1 1 18 0H3Zm9-4 5-6"/><circle cx="12" cy="14" r="1"/>',
   approaching: '<path d="M3 12h16m-6-6 6 6-6 6M22 5v14"/>',
   departing: '<path d="M3 12h16M9 6l-6 6 6 6M22 5v14"/>',
-  stable: '<path d="M5 9h14M5 15h14"/>',
 };
 const icon = (key) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[key] || ""}</svg>`;
@@ -170,7 +169,7 @@ section+section{padding-top:16px;margin-top:16px;border-top:1px solid var(--divi
 .status,.data{flex-wrap:wrap;gap:7px 10px}
 .distance{font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
 .chip{background:var(--secondary-background-color,#edf3f6);padding:4px 9px;border-radius:9px;font-size:12px;font-weight:550;min-width:0}
-.chip.muted>span,.chip.stable>span{color:var(--secondary-text-color,#626d75)}
+.chip.muted>span{color:var(--secondary-text-color,#626d75)}
 .chip svg{width:15px;height:15px}
 .approaching{background:#d9f5eb;color:#08634c}
 .departing{background:#ffead9;color:#984619}
@@ -231,11 +230,13 @@ function proximity(item, byPlace, label, language) {
     item.navigation === "matched" && item.destinationName
       ? escape(item.destinationName)
       : label(item.navigation === "elsewhere" ? "elsewhere" : "noDestination");
+  const direction = trend === "approaching" || trend === "departing" ? chip(trend, label(trend), trend) : "";
+  const distance = `${trend === "stable" ? "" : "~"}${formatted}${item.meters >= 1000 ? "km" : "m"}`;
   const speed = movement(item, label, language, known);
   const details = (car ? chip("nav", dest, ["matched", "elsewhere"].includes(item.navigation) ? "route" : "muted") : "") + speed;
   return `<section>
     <div class="status"><h3>${icon(byPlace ? type : "tracker")}${escape(byPlace ? item.device : item.zone)}</h3>
-      ${known ? chip(trend, label(trend), trend) + `<span class="distance">${formatted} ${item.meters >= 1000 ? "km" : "m"}</span>` : ""}
+      ${known ? `${direction}<span class="distance">${distance}</span>` : ""}
     </div>
     ${known ? `<div class="track" role="img" aria-label="${label(item.value)} · ${escape(item.zone)}${car && item.occupied === true ? " · " + label("occupied") : ""}">${bands}</div><div class="labels">${labels}</div>` : `<p class="missing">${label("noGPS")}</p>`}
     ${details ? `<div class="data">${details}</div>` : ""}

@@ -56,3 +56,14 @@ test("car states keep the driver inside the car and animate only the relevant de
     }
   }
 });
+
+test("only stable distances omit the approximation sign", () => {
+  for (const trend of ["stable", "unknown", "approaching", "departing"]) {
+    const html = render({ ...car, meters: 13, trend });
+    assert.equal(html.match(/class="distance">([^<]+)/)[1], trend === "stable" ? "13m" : "~13m");
+    assert.doesNotMatch(html, /Bez zmian/);
+    if (trend === "approaching" || trend === "departing") assert.ok(html.includes(`class="chip ${trend}"`));
+  }
+  assert.match(render({ ...car, meters: 1300 }), /class="distance">~1,3km</);
+  assert.doesNotMatch(render({ ...car, meters: null }), /class="distance"/);
+});

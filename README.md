@@ -1,4 +1,4 @@
-# GeoTrigger 0.8.7
+# GeoTrigger 0.8.8
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -11,6 +11,8 @@ Add the repository, install GeoTrigger and open **Places**. Name a place, click 
 ## GPS motion in 0.7.0
 
 Spinning wheels indicate driving; heat waves indicate driving detected within five minutes, not temperature. Cards and in-app previews show speed in km/h without a motion label. The marker shows the gear above the car. Parked cars face forward. During driving and for five minutes afterward, the car appears from the side. A smiling driver appears behind the windshield only when occupancy is detected.
+
+The distance reads `13m` when stable and `~13m` when changing or when no previous reading is available.
 
 Update the integration and restart Home Assistant Core. Each device gets one set of entities across all places. Replace `car_tesla` with the device prefix, for example `tracker_gps`.
 
