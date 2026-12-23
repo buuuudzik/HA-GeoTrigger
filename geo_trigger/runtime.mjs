@@ -847,7 +847,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.8.6" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.7" &&
           consumers.size > 0
         );
       } catch {

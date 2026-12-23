@@ -80,7 +80,6 @@ const paths = {
   tracker:
     '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   nav: '<path d="m3 10 18-7-7 18-2-9-9-2Z"/>',
-  person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/>',
   speed: '<path d="M3 18a10 10 0 1 1 18 0H3Zm9-4 5-6"/><circle cx="12" cy="14" r="1"/>',
   approaching: '<path d="M3 12h16m-6-6 6 6-6 6M22 5v14"/>',
   departing: '<path d="M3 12h16M9 6l-6 6 6 6M22 5v14"/>',
@@ -89,31 +88,50 @@ const paths = {
 const icon = (key) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[key] || ""}</svg>`;
 const zones = ["outside", "horizon", "near", "inside"];
-function vehicle(item) {
-  if (!item.driving && !item.drivingLast5Min) return "";
-  const wheel = x => `<g transform="translate(${x} 29)">
-    <circle r="5" fill="#143346" stroke="#fff" stroke-width="1"/>
-    <g class="rim" stroke="#e9f8ff" stroke-width="1.5" stroke-linecap="round">
-      <path d="M0 0V-3M0 0l2.6 1.5M0 0l-2.6 1.5"/>
-    </g></g>`;
-  return `<svg class="vehicle ${item.driving ? "rolling" : "warm"}" aria-hidden="true" viewBox="0 0 52 36">
-    ${item.driving ? "" : `<g fill="none" stroke="#c54a0c" stroke-width="2.2" stroke-linecap="round">
-      <path d="M33 16q-2-2 0-4t0-4"/><path d="M39 15q-2-2 0-5t0-5"/><path d="M45 16q-2-2 0-4t0-4"/>
-    </g>`}
-    <path fill="#143346" d="M2 27v-6q0-3 4-3l5-6q1-2 5-2h10q4 0 6 3l6 6 8 1q4 1 4 5v4H2Z"/>
-    <path fill="#d4f4fa" d="M9 18l5-5h6v5Zm14 0v-5h5l6 5Z"/>
-    <path stroke="#ff7257" stroke-width="3" d="M2 22h4"/><path stroke="#ffdb75" stroke-width="3" d="M45 23h5"/>
-    ${wheel(12)}${wheel(39)}
+function vehicle(item, label) {
+  const parked = !item.driving && !item.drivingLast5Min;
+  const state = parked ? "parked" : item.driving ? "rolling" : "warm";
+  const occupied = item.kind === "car" && item.occupied === true;
+  const driver = occupied ? `<g class="occupant">
+    <path fill="#009b80" d="M22 16Q27 9 33 16Z"/>
+    <circle cx="27" cy="10" r="5.8" fill="#ffcd73"/>
+    <path d="M21 10Q20 3 27 3Q33 3 33 9L29 6Q27 8 23 8L22 11Z"/>
+    <circle cx="25.6" cy="10" r=".85"/><circle cx="29.5" cy="10" r=".85"/>
+    <path d="M25.6 12.2Q27.5 14.6 29.5 12.2" stroke="#16364b" stroke-width="1.15" stroke-linecap="round" fill="none"/>
+  </g>` : "";
+  const body = parked ? `
+    <path d="M4 23V15L8 12 11 4Q12 1 16 1H32Q36 1 37 4L40 12 44 15V26H4Z"/>
+    <rect x="6" y="23" width="7" height="7" rx="2"/><rect x="35" y="23" width="7" height="7" rx="2"/>
+    <path fill="#d8f6ff" d="M11 14L14 5Q14 4 16 4H32Q34 4 34 5L37 14Z"/>
+    <g transform="translate(1 -1)">${driver}</g>
+    <path d="M5 15H43V18H5Z"/>
+    <path stroke="#16364b" stroke-width="3" stroke-linecap="round" d="M4 12H8M40 12H44"/>
+    <path stroke="#fff5bb" stroke-width="3" stroke-linecap="round" d="M9 19H14M34 19H39"/>
+    <rect x="18" y="21" width="12" height="2.5" rx="1" fill="#cee0ea"/>` : `
+    <path d="M1 25V16Q1 13 5 13L10 5Q12 2 17 2H28Q34 2 36 7L40 14Q47 15 47 20V25Z"/>
+    <path fill="#d8f6ff" d="M7 14L12 6Q13 5 17 5H18V14ZM21 16V5H29Q32 5 34 9L37 16Z"/>
+    ${driver}
+    <rect x="1" y="16" width="5" height="3" rx="1" fill="#ff6558"/><rect x="42" y="17" width="5" height="3" rx="1" fill="#fff5bb"/>
+    <g fill="#132434" stroke="#70889a"><circle cx="11" cy="24" r="5.5"/><circle cx="37" cy="24" r="5.5"/></g>
+    <g fill="#cee0ea"><circle cx="11" cy="24" r="2.5"/><circle cx="37" cy="24" r="2.5"/></g>`;
+  const wheels = [11, 37].map(x => `<g transform="translate(${x} 24)">
+    <path class="rim" fill="none" stroke="#16364b" stroke-width="1" d="M0 0V-3M0 0l2.6 1.5M0 0l-2.6 1.5"/>
+  </g>`).join("");
+  const heat = `<g class="heat" fill="none" stroke="#c54a0c" stroke-width="1.6" stroke-linecap="round">
+    <path d="M39 10q-2-2 0-4t0-4"/><path d="M43 10q-2-2 0-4t0-4"/><path d="M47 10q-2-2 0-4t0-4"/>
+  </g>`;
+  const accessibility = occupied ? `role="img" aria-label="${label("occupied")}"` : 'aria-hidden="true"';
+  return `<svg class="vehicle ${state}" ${accessibility} viewBox="0 -2 48 34" fill="#16364b">
+    ${body}${parked ? "" : item.driving ? wheels : heat}
   </svg>`;
 }
+
 const motionStyle = `
 .movement{display:inline-flex;align-items:center;gap:6px;color:var(--secondary-text-color,#536b7a);white-space:nowrap;font:550 12px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .movement>svg{width:16px;height:16px;flex:none}
 .vehicle-symbol{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .vehicle-symbol>svg{width:30px;height:30px}
 .vehicle-symbol>svg.vehicle{width:48px;height:34px}
-.vehicle-symbol>.occupant{position:absolute;right:-2px;bottom:2px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#08634c;color:white}
-.vehicle-symbol>.occupant svg{width:11px;height:11px}
 .movement .vehicle-symbol>svg{height:25px;width:25px}
 .movement .vehicle-symbol>svg.vehicle{width:42px}
 .movement.moving{font-weight:700}
@@ -121,25 +139,23 @@ const motionStyle = `
 @keyframes heat{from{transform:translateY(1px);opacity:.65}to{transform:translateY(-3px);opacity:1}}
 @media(prefers-reduced-motion:no-preference){
   .rolling .rim{transform-origin:0 0;animation:spin 1.05s linear infinite}
-  .warm g:first-child path{animation:heat .85s ease-in-out infinite alternate}
-  .warm g:first-child path:nth-child(2){animation-delay:-.55s}
-  .warm g:first-child path:nth-child(3){animation-delay:-1.1s}
+  .warm .heat path{animation:heat .85s ease-in-out infinite alternate}
+  .warm .heat path:nth-child(2){animation-delay:-.55s}
+  .warm .heat path:nth-child(3){animation-delay:-1.1s}
 }
 `;
-function vehicleSymbol(item, label, graphic) {
-  const occupant = item.kind === "car" && item.occupied === true
-    ? `<span class="occupant" role="img" aria-label="${label("occupied")}" title="${label("occupied")}">${icon("person")}</span>`
-    : "";
-  return `<span class="vehicle-symbol">${graphic}${occupant}</span>`;
+function vehicleSymbol(graphic) {
+  return `<span class="vehicle-symbol">${graphic}</span>`;
 }
 function movement(item, label, language, hasMarker = false) {
-  const graphic = !hasMarker && (vehicle(item) || (item.kind === "car" && item.occupied === true && icon("car")));
+  const graphic = !hasMarker && (item.driving || item.drivingLast5Min || (item.kind === "car" && item.occupied === true))
+    && vehicle(item, label);
   const speed = Number.isFinite(item.speed)
     ? escape(item.speed.toLocaleString(language, {maximumFractionDigits: 2})) + " km/h"
     : "";
   if (!speed && !graphic) return "";
   const moving = item.driving || item.motion === "walking";
-  return `<span class="movement${moving ? " moving" : ""}">${graphic ? vehicleSymbol(item, label, graphic) : icon("speed")}${speed}</span>`;
+  return `<span class="movement${moving ? " moving" : ""}">${graphic ? vehicleSymbol(graphic) : icon("speed")}${speed}</span>`;
 }
 const proximityStyle = `
 :host{display:block;color:var(--primary-text-color,#153343);font:14px/1.4 system-ui,sans-serif}
@@ -188,10 +204,10 @@ function proximity(item, byPlace, label, language) {
   const chip = (symbol, text, tone = "", caption = "") =>
     `<span class="chip ${tone}" title="${caption}">${icon(symbol)}<span>${text}</span></span>`;
   const gear = item.gear || "—";
-  const auto = vehicle(item);
+  const auto = car || item.driving || item.drivingLast5Min ? vehicle(item, label) : "";
   const inset = auto ? "min(25px,50%)" : "min(17px,50%)";
   const marker = `<span class="marker" style="left:clamp(${inset},${pos * 100}%,calc(100% - ${inset}))">
-    ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${vehicleSymbol(item, label, auto || icon(type))}</span>`;
+    ${car && gear.length <= 2 && item.gear ? `<b>${escape(gear)}</b>` : ""}${vehicleSymbol(auto || icon(type))}</span>`;
   const bands = zones
     .map(
       (key) =>

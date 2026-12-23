@@ -35,11 +35,24 @@ test("detailed cards show gear once on the marker and speed without status text"
 });
 
 test("detected occupant appears on the vehicle and heat waves survive missing GPS and speed", () => {
-  assert.match(render({ ...car, occupied: true }), /class="marker"[\s\S]*class="vehicle-symbol"[\s\S]*class="occupant"[^>]*aria-label="Ktoś w aucie"/);
+  assert.match(render({ ...car, occupied: true }), /class="marker"[\s\S]*class="vehicle-symbol"[\s\S]*aria-label="Ktoś w aucie"[^>]*>[\s\S]*class="occupant"/);
   for (const type of ["geo-trigger", "geo-trigger-device"]) {
     const html = render({ ...car, occupied: true, value: "unknown", meters: null, speed: null, drivingLast5Min: true }, type);
     assert.match(html, /class="vehicle warm"/);
     assert.match(html, /class="occupant"/);
     assert.doesNotMatch(html, /km\/h|5 min/);
+  }
+});
+
+test("car states keep the driver inside the car and animate only the relevant details", () => {
+  for (const state of ["parked", "warm", "rolling"]) {
+    for (const occupied of [false, true, null]) {
+      const html = render({ ...car, occupied, driving: state === "rolling", drivingLast5Min: state !== "parked" });
+      const svg = html.match(/<svg class="vehicle (\w+)"[\s\S]*?<\/svg>/);
+      assert.equal(svg[1], state);
+      assert.equal(svg[0].includes('class="occupant"'), occupied === true);
+      assert.equal(svg[0].includes('class="heat"'), state === "warm");
+      assert.equal(svg[0].includes('class="rim"'), state === "rolling");
+    }
   }
 });
