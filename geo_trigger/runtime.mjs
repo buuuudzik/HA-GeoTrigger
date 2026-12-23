@@ -3,6 +3,8 @@ import { openHistory } from "./history.mjs";
 import { readFileSync } from "node:fs";
 import { writeFile, rename } from "node:fs/promises";
 import {
+  carIconFor,
+  distanceProgress,
   slug,
   linked,
   trend,
@@ -187,11 +189,7 @@ export function createRuntime({
         const id = prefix(d, p);
         const reading = connected ? sample(d, p, states) : {};
         const { meters, zone } = reading;
-        const progress = !reading.pos ? null :
-          zone === "inside" ? 1 - meters / p.inside :
-          zone === "near" ? (p.near - meters) / (p.near - p.inside) :
-          zone === "horizon" ? (p.horizon - meters) / (p.horizon - p.near) :
-          p.horizon / meters;
+        const progress = distanceProgress(p, zone, meters);
         const gear = reading.gear;
         return {
           id, name: d.name + " · " + p.name, device: d.name,
@@ -199,6 +197,7 @@ export function createRuntime({
           value: zone ?? "unknown", meters: reading.pos ? Math.round(meters) : null,
           progress: progress == null ? null : Math.round(progress * 100) / 100, trend: reading.pos ? trends.get(id) ?? "unknown" : "unknown",
           ...(d.type === "car" ? {
+            carIcon: carIconFor(d, movement, d.presence && reading.present),
             navigation, destinationName: match?.name,
             occupied: !d.presence ? undefined : reading.present ? true : reading.empty ? false : null,
             gear: !d.gear ? undefined : !gear || ["unknown","unavailable"].includes(gear)
@@ -847,7 +846,7 @@ export function createRuntime({
     async loaded() {
       try {
         return (
-          (await ha.call("geo_trigger/status")).version === "0.8.8" &&
+          (await ha.call("geo_trigger/status")).version === "0.8.9" &&
           consumers.size > 0
         );
       } catch {

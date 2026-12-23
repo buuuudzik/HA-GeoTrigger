@@ -10,6 +10,25 @@ export const languages = [
 export const resolveLanguage = (s) =>
   languages.find((l) => l.slice(0, 2) === s?.slice(0, 2)) || languages[0];
 const words = {
+  demoMotion: "Motion|Stan ruchu|Bewegung|Movimiento|Mouvement|Movimento|Movimento",
+  demoTrend: "Direction|Kierunek|Richtung|Dirección|Direction|Direzione|Direção",
+  demoSpeed: "Speed|Prędkość|Geschwindigkeit|Velocidad|Vitesse|Velocità|Velocidade",
+  demoZone: "Zone|Strefa|Zone|Zona|Zone|Zona|Zona",
+  demoDistance: "Distance|Odległość|Entfernung|Distancia|Distance|Distanza|Distância",
+  demoStatus: "Card status|Stan karty|Kartenstatus|Estado de la tarjeta|État de la carte|Stato scheda|Estado do cartão",
+  demoReset: "Reset demo|Resetuj demo|Demo zurücksetzen|Reiniciar demo|Réinitialiser la démo|Ripristina demo|Reiniciar demo",
+  demoHint: "Preview only. Clear speed or distance to simulate missing data.|Zmiany dotyczą tylko podglądu. Wyczyść prędkość lub odległość, aby zasymulować brak danych.|Nur Vorschau. Geschwindigkeit oder Entfernung leeren, um fehlende Daten zu simulieren.|Solo vista previa. Borra la velocidad o distancia para simular datos ausentes.|Aperçu uniquement. Effacez la vitesse ou la distance pour simuler des données manquantes.|Solo anteprima. Cancella velocità o distanza per simulare dati mancanti.|Só pré-visualização. Apague a velocidade ou a distância para simular dados em falta.",
+  iconSet: "Car icons|Ikony samochodu|Autosymbole|Iconos del coche|Icônes de voiture|Icone auto|Ícones do carro",
+  classicCar: "Classic|Klasyczne|Klassisch|Clásico|Classique|Classico|Clássico",
+  whiteCar: "White|Biała|Weiß|Blanco|Blanc|Bianco|Branco",
+  icon_parked: "Parked|Postój|Geparkt|Aparcado|À l’arrêt|In sosta|Estacionado",
+  icon_warm: "Up to 5 min after driving|Do 5 min po jeździe|Bis 5 Min. nach Fahrt|Hasta 5 min después|5 min après le trajet|Entro 5 min dal viaggio|Até 5 min depois",
+  icon_rolling: "Driving|Jazda|Fahrt|En marcha|En route|In viaggio|Em movimento",
+  iconEmpty: "No occupant|Bez osoby|Unbesetzt|Sin ocupante|Sans occupant|Vuota|Sem ocupante",
+  iconUpload: "Upload|Wgraj|Hochladen|Subir|Importer|Carica|Enviar",
+  iconRevert: "Revert|Przywróć|Zurück|Restaurar|Rétablir|Ripristina|Repor",
+  iconError: "Invalid image|Nie można odczytać obrazu|Ungültiges Bild|Imagen no válida|Image invalide|Immagine non valida|Imagem inválida",
+  iconHint: "Uploads override the set for one state only.|Własny obraz zastępuje ikonę z zestawu tylko w wybranym stanie.|Eigene Bilder ersetzen nur einen Zustand.|Cada imagen sustituye un solo estado.|Chaque image remplace un seul état.|Ogni immagine sostituisce un solo stato.|Cada imagem substitui apenas um estado.",
   cadenceDevice: "Device|Urządzenie|Gerät|Dispositivo|Appareil|Dispositivo|Dispositivo",
   positionCadence: "Location update intervals|Odstępy między aktualizacjami lokalizacji|Intervalle der Standortaktualisierung|Intervalos de actualización de ubicación|Intervalles de mise à jour de la position|Intervalli di aggiornamento della posizione|Intervalos de atualização da localização",
   positionCadenceHint: "Based on valid locations observed since the update. Gaps while disconnected from Home Assistant are excluded.|Na podstawie prawidłowych pozycji odebranych od aktualizacji dodatku. Przerwy w połączeniu z Home Assistantem nie są liczone.|Seit dem Update empfangene gültige Positionen. Verbindungsunterbrechungen zu Home Assistant zählen nicht.|Se basa en posiciones válidas recibidas desde la actualización. Se excluyen las desconexiones de Home Assistant.|Positions valides reçues depuis la mise à jour. Les coupures de connexion à Home Assistant sont exclues.|Posizioni valide ricevute dall’aggiornamento. Le disconnessioni da Home Assistant sono escluse.|Posições válidas recebidas desde a atualização. As desconexões do Home Assistant são excluídas.",
@@ -167,7 +186,7 @@ const words = {
   accessDenied:
     "Access denied|Brak dostępu|Zugriff verweigert|Acceso denegado|Accès refusé|Accesso negato|Acesso negado",
   hint: "Click the map to set the centre|Kliknij mapę, aby ustawić środek|Mitte per Klick setzen|Pulsa para fijar el centro|Cliquez pour définir le centre|Clicca per impostare il centro|Clique para definir o centro",
-  loading: "…",
+  loading: "Loading…|Ładowanie…|Wird geladen…|Cargando…|Chargement…|Caricamento…|A carregar…",
 };
 export const t = (lang, key) =>
   words[key]?.split("|")[languages.indexOf(resolveLanguage(lang))] || key;

@@ -70,6 +70,11 @@ export function normalize(input) {
   }
   return c;
 }
+export function carIconFor(device, movement, occupied) {
+  const state = movement.driving ? "rolling" : movement.drivingLast5Min ? "warm" : "parked";
+  return device.carIcons?.[state + (occupied === true ? "Occupied" : "")] ?? device.carIcon;
+}
+
 export function validate(c) {
   if (
     !Array.isArray(c?.devices) ||
@@ -113,6 +118,13 @@ export function validate(c) {
       d.name,
     );
     devices.add(id);
+    if (d.carIcon !== undefined) check(d.type === "car" && d.carIcon === "modelY2022", "carIcon");
+    if (d.carIcons !== undefined) {
+      check(d.type === "car" && d.carIcons && typeof d.carIcons === "object" && !Array.isArray(d.carIcons), "carIcons");
+      for (const [key, image] of Object.entries(d.carIcons))
+        check(/^(parked|warm|rolling)(Occupied)?$/.test(key) && typeof image === "string" &&
+          image.length <= 40000 && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(image), "carIcons");
+    }
     check(d.position && (d.type === "car" || sources(d).length === 1), "GPS");
     if (d.speedEntity != null && d.speedEntity !== "") {
       check(typeof d.speedEntity === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(d.speedEntity)
@@ -152,6 +164,19 @@ export function distance([a, b], [x, y]) {
     )
   );
 }
+export function distanceZone(p, meters) {
+  if (!Number.isFinite(meters)) return "unknown";
+  return meters <= p.inside ? "inside" : meters <= p.near ? "near" :
+    meters <= p.horizon ? "horizon" : "outside";
+}
+
+export function distanceProgress(p, zone, meters) {
+  if (zone === "inside") return 1 - meters / p.inside;
+  if (zone === "near") return (p.near - meters) / (p.near - p.inside);
+  if (zone === "horizon") return (p.horizon - meters) / (p.horizon - p.near);
+  return zone === "outside" ? p.horizon / meters : null;
+}
+
 export function sample(d, p, states) {
   const pos = point(states.get(d.position)),
     target = point(states.get(d.destination));
@@ -159,15 +184,7 @@ export function sample(d, p, states) {
   return {
     pos,
     meters,
-    zone: !pos
-      ? "unknown"
-      : meters <= p.inside
-        ? "inside"
-        : meters <= p.near
-          ? "near"
-          : meters <= p.horizon
-            ? "horizon"
-            : "outside",
+    zone: distanceZone(p, meters),
     gear: states.get(d.gear)?.state?.toLowerCase(),
     empty: Boolean(d.presence) && states.get(d.presence)?.state === "off",
     present: (!d.presence && d.type !== "car") || states.get(d.presence)?.state === "on",

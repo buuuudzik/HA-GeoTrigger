@@ -87,10 +87,39 @@ const paths = {
 const icon = (key) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[key] || ""}</svg>`;
 const zones = ["outside", "horizon", "near", "inside"];
-function vehicle(item, label) {
+const modelYImage = new URL("./model-y-2022.png", import.meta.url).href;
+
+// Ten swept pairs of spokes, with the brake caliper fixed behind the rim.
+const turbineSpokes = Array.from({length: 10}, (_, i) =>
+  `<g transform="rotate(${i * 36})">
+    <path d="M-.38 -.6Q-.65 -1.9 .52 -3.32L1.12 -3.15Q.06 -2 .02 -.56Z" fill="#525660"/>
+    <path d="M.03 -.57Q.12 -2 1.28 -3.12L1.47 -3Q.58 -1.85 .36 -.55Z" fill="#848993"/>
+  </g>`).join("");
+
+function modelY(parked, driver) {
+  // Both views share one transparent image. Crop each at the gap between rows.
+  const crop = parked ? "108 23 284 228" : "0 281 500 199";
+  const bounds = parked ? 'x="4" y="-1" width="40" height="32"' : 'x="0" y="10" width="48" height="19.1"';
+  const position = parked ? "translate(14.5 0) scale(.59)" : "translate(14.55 10.1) scale(.41)";
+  return `<svg ${bounds} viewBox="${crop}" overflow="hidden">
+    <image href="${modelYImage}" width="500" height="500"/>
+  </svg>
+  <g transform="${position}">${driver}</g>
+  ${parked ? "" : [9.85, 39.9].map(x => `<g transform="translate(${x} 24.5)">
+    <circle r="3.55" fill="#181b21" stroke="#636875" stroke-width=".22"/>
+    <rect x="-2.7" y="-1.45" width="1.18" height="2.9" rx=".45" fill="#ec303b"/>
+    <g class="rim">${turbineSpokes}</g>
+    <circle r=".69" fill="#2d3037"/><circle r=".3" fill="#adb3b9"/>
+  </g>`).join("")}`;
+}
+
+export function vehicle(item, label) {
   const parked = !item.driving && !item.drivingLast5Min;
   const state = parked ? "parked" : item.driving ? "rolling" : "warm";
   const occupied = item.kind === "car" && item.occupied === true;
+  const accessibility = occupied ? `role="img" aria-label="${label("occupied")}"` : 'aria-hidden="true"';
+  if (typeof item.carIcon === "string" && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(item.carIcon))
+    return `<svg class="vehicle ${state}" ${accessibility} viewBox="0 0 96 68"><image width="96" height="68" href="${item.carIcon}"/></svg>`;
   const driver = occupied ? `<g class="occupant">
     <path fill="#009b80" d="M22 16Q27 9 33 16Z"/>
     <circle cx="27" cy="10" r="5.8" fill="#ffcd73"/>
@@ -98,7 +127,8 @@ function vehicle(item, label) {
     <circle cx="25.6" cy="10" r=".85"/><circle cx="29.5" cy="10" r=".85"/>
     <path d="M25.6 12.2Q27.5 14.6 29.5 12.2" stroke="#16364b" stroke-width="1.15" stroke-linecap="round" fill="none"/>
   </g>` : "";
-  const body = parked ? `
+  const tesla = item.carIcon === "modelY2022";
+  const body = tesla ? modelY(parked, driver) : parked ? `
     <path d="M4 23V15L8 12 11 4Q12 1 16 1H32Q36 1 37 4L40 12 44 15V26H4Z"/>
     <rect x="6" y="23" width="7" height="7" rx="2"/><rect x="35" y="23" width="7" height="7" rx="2"/>
     <path fill="#d8f6ff" d="M11 14L14 5Q14 4 16 4H32Q34 4 34 5L37 14Z"/>
@@ -119,9 +149,8 @@ function vehicle(item, label) {
   const heat = `<g class="heat" fill="none" stroke="#c54a0c" stroke-width="1.6" stroke-linecap="round">
     <path d="M39 10q-2-2 0-4t0-4"/><path d="M43 10q-2-2 0-4t0-4"/><path d="M47 10q-2-2 0-4t0-4"/>
   </g>`;
-  const accessibility = occupied ? `role="img" aria-label="${label("occupied")}"` : 'aria-hidden="true"';
   return `<svg class="vehicle ${state}" ${accessibility} viewBox="0 -2 48 34" fill="#16364b">
-    ${body}${parked ? "" : item.driving ? wheels : heat}
+    ${body}${parked ? "" : item.driving ? (tesla ? "" : wheels) : heat}
   </svg>`;
 }
 
@@ -163,7 +192,7 @@ ha-card{display:block;padding:16px;overflow-wrap:anywhere}
 :host([embedded]) ha-card{padding:0}
 h2,h3,p{margin:0}h2,h3,.status,.data,.chip{display:flex;align-items:center;gap:7px}
 h2{font-size:17px;margin-bottom:12px}h3{font-size:15px;flex:1;min-width:100px}
-svg{width:18px;height:18px;flex:none}
+h2>svg,h3>svg{width:18px;height:18px;flex:none}
 section{container-type:inline-size}
 section+section{padding-top:16px;margin-top:16px;border-top:1px solid var(--divider-color,#dce5e8)}
 .status,.data{flex-wrap:wrap;gap:7px 10px}
@@ -181,7 +210,7 @@ section+section{padding-top:16px;margin-top:16px;border-top:1px solid var(--divi
 .horizon{background:#dcecff}.near{background:#ffefc4}.inside{background:#cff3e1}
 .band.active{box-shadow:inset 0 -3px currentColor}
 .marker{position:absolute;display:flex;align-items:center;justify-content:center;flex-direction:column;top:0;bottom:0;transform:translateX(-50%)}
-.marker svg{width:30px;height:30px;stroke-width:2.1}
+.marker svg{stroke-width:2.1}
 .marker b{font:700 12px/17px system-ui;color:white;background:#096f87;border-radius:8px;min-width:23px;text-align:center;padding:0 6px}
 .labels{margin-top:5px;font-size:12px;text-align:center;color:var(--secondary-text-color,#536b7a)}
 .labels span{padding:0 2px}.labels strong{color:var(--primary-text-color,#143547)}
@@ -302,8 +331,10 @@ class GeoCard extends HTMLElement {
     this.#unsubscribe = undefined;
     this.#key = undefined;
   }
-  showDemo(view, language) {
-    this.#view = { connected: view.connected, statuses: view.statuses };
+  showDemo(view, language, mode) {
+    this.#error = mode === "widgetRestart" ? {code: "unknown_command"} : mode === "widgetError" ? {} : null;
+    this.#view = mode === "loading" ? null :
+      { connected: view.connected, statuses: view.statuses, accessDenied: view.accessDenied };
     this.#config = { ...this.#config, language };
     this.#render();
   }

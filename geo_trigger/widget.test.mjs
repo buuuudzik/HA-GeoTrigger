@@ -67,3 +67,35 @@ test("only stable distances omit the approximation sign", () => {
   assert.match(render({ ...car, meters: 1300 }), /class="distance">~1,3km</);
   assert.doesNotMatch(render({ ...car, meters: null }), /class="distance"/);
 });
+
+test("Model Y uses separate views and preserves the six dashboard states", () => {
+  for (const occupied of [false, true]) {
+    for (const state of ["parked", "warm", "rolling"]) {
+      const html = render({ ...car, carIcon: "modelY2022", occupied,
+        driving: state === "rolling", drivingLast5Min: state === "warm" });
+      assert.match(html, /model-y-2022\.png/);
+      assert.ok(html.includes('class="vehicle ' + state + '"'));
+      assert.equal(html.includes('class="occupant"'), occupied);
+      assert.equal(html.includes('class="heat"'), state === "warm");
+      assert.equal(html.includes('class="rim"'), state !== "parked");
+    }
+  }
+});
+
+test("uploaded icons replace the complete state without injecting arbitrary markup", () => {
+  const carIcon = "data:image/png;base64,iVBORw0KGgoAAA==";
+  const html = render({ ...car, occupied: true, carIcon, driving: true });
+  assert.ok(html.includes(carIcon));
+  assert.doesNotMatch(html, /class="occupant"|class="rim"/);
+  assert.doesNotMatch(render({ ...car, carIcon: carIcon + '" onload="bad' }), /onload/);
+});
+
+test("dashboard preview recovers after simulated errors and missing data", () => {
+  const card = new (cards.get("geo-trigger-device"))();
+  card.localName = "geo-trigger-device";
+  card.setConfig({device:"Tesla"});
+  for (const [mode, text] of [["widgetError","Niedostępne"],["loading","Ładowanie…"],["accessDenied","Brak dostępu"],["online","14m"]]) {
+    card.showDemo({connected:true, accessDenied:mode === "accessDenied", statuses:[car]}, "pl-PL", mode);
+    assert.ok(card.shadowRoot.innerHTML.includes(text), mode + card.shadowRoot.innerHTML.split("</style>")[1]);
+  }
+});

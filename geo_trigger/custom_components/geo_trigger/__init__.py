@@ -19,7 +19,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.8.8",
+        "version": "0.8.9",
         "connected": result["connected"],
         "statuses": [
             {
@@ -27,7 +27,7 @@ def card_view(result, user):
                 for key in (
                     "id", "name", "zone", "value", "device", "deviceId", "kind",
                     "meters", "progress", "trend", "navigation", "destinationName",
-                    "occupied", "gear", "speed", "motion", "driving", "drivingLast5Min",
+                    "carIcon", "occupied", "gear", "speed", "motion", "driving", "drivingLast5Min",
                 )
                 if key in status
             }

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { createRuntime } from "./runtime.mjs";
 import {
   point,
+  carIconFor,
   latestVisit,
   trend,
   sample,
@@ -818,7 +819,7 @@ test("cards report proximity, navigation, gear and occupancy without raw coordin
   let sink;
   const r = createRuntime({ file, ha:{connect(api) {sink = api;}}, request:async()=>({ok:true}) });
   const tracker = { type:"tracker", name:"GPS", position:"sensor.phone_geocoded_location", places:[{...p,drive:false,navigate:false}] };
-  await r.configure({...c, devices:[d,tracker]});
+  await r.configure({...c, devices:[{...d,carIcon:"modelY2022"},tracker]});
   sink.snapshot([
     {entity_id:d.position,...gps(52.02)},
     {entity_id:d.destination,...gps(52)},
@@ -829,6 +830,8 @@ test("cards report proximity, navigation, gear and occupancy without raw coordin
   const send = (entity_id,new_state) => sink.event({data:{entity_id,new_state}});
   send(d.position,gps(52.001));
   const [car,tag] = r.widgetView().statuses;
+  assert.equal(car.carIcon, "modelY2022");
+  assert.equal(tag.carIcon, undefined);
   assert.equal(car.trend,"approaching");
   assert.equal(car.value,"near");
   assert.equal(car.meters,111);
@@ -1158,4 +1161,22 @@ test("reports actual AutoEntry wait and release against the original request",as
   t.mock.timers.tick(13000);
   send(key,{state:"idle",attributes:{auto_entry:true}});
   assert.equal(r.history().rows[0].waits[0].end,1013000);
+});
+
+test("car icon overrides are independent and fall back to the selected set", () => {
+  const device = { ...d, carIcon: "modelY2022", carIcons: {} };
+  for (const state of ["parked", "warm", "rolling"]) {
+    for (const occupied of [true, false]) {
+      const movement = { driving: state === "rolling", drivingLast5Min: state !== "parked" };
+      const key = state + (occupied ? "Occupied" : "");
+      const image = "data:image/png;base64,iVBORw0KGgoAAA==";
+      device.carIcons = { [key]: image };
+      validate({ ...c, devices: [device] });
+      assert.equal(carIconFor(device, movement, occupied), image);
+      assert.equal(carIconFor(device, movement, !occupied), "modelY2022");
+      assert.equal(carIconFor(device, movement, null), occupied ? "modelY2022" : image);
+    }
+  }
+  device.carIcons = { parked: "https://example.com/image.jpg" };
+  assert.throws(() => validate({ ...c, devices: [device] }), /carIcons/);
 });

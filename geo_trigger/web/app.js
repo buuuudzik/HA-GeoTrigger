@@ -1,8 +1,8 @@
 import { customSelect } from "./select.js";
 import { guide, hint } from "./help.js";
 import { languages, t, resolveLanguage } from "./locale.js";
-import { distinctReadings, dayRange, editRange, localMinute, slug, linked, prefix, validate } from "./rules.mjs";
-import "./widget.js";
+import { distanceZone, distanceProgress, carIconFor, distinctReadings, dayRange, editRange, localMinute, slug, linked, prefix, validate } from "./rules.mjs";
+import { vehicle } from "./widget.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   dialog = $("dialog");
@@ -330,6 +330,94 @@ function outcome(r) {
       : "")
   );
 }
+function iconEditor(device, form, preview) {
+  const panel = document.createElement("section");
+  panel.className = "car-icons";
+  const states = ["parked", "warm", "rolling"];
+  panel.innerHTML = `<label>${tr("iconSet")}<select>
+    <option value="">${tr("classicCar")}</option>
+    <option value="modelY2022">Tesla Model Y Performance 2022 · ${tr("whiteCar")}</option>
+    </select></label>
+    <small>${tr("iconHint")} PNG, JPG, WebP · 96 × 68 px</small>
+    <table><thead><tr><th></th>${states.map(key => `<th scope="col">${tr("icon_" + key)}</th>`).join("")}</tr></thead><tbody></tbody></table>
+    <input type="file" accept="image/png,image/jpeg,image/webp" hidden>`;
+  if (preview) {
+    panel.querySelector("label").remove();
+    form.replaceChildren(panel);
+  } else form.querySelector("#fields").after(panel);
+  const preset = panel.querySelector("select");
+  const file = panel.querySelector("input");
+  if (preset) preset.value = device.carIcon || "";
+  if (preset) preset.onchange = () => {
+    if (preset.value) device.carIcon = preset.value;
+    else delete device.carIcon;
+    draw();
+  };
+  function draw() {
+    const body = panel.querySelector("tbody");
+    body.replaceChildren();
+    for (const occupied of [false, true]) {
+      const row = body.insertRow();
+      const who = tr(occupied ? "occupied" : "iconEmpty");
+      row.innerHTML = `<th scope="row">${who}</th>`;
+      for (const state of states) {
+        const key = state + (occupied ? "Occupied" : "");
+        const movement = { driving: state === "rolling", drivingLast5Min: state === "warm" };
+        const carIcon = carIconFor(device, movement, occupied);
+        const cell = row.insertCell();
+        const description = who + " · " + tr("icon_" + state);
+        cell.innerHTML = `<button type="button" class="upload-icon" aria-label="${tr("iconUpload")} · ${description}">
+          ${vehicle({kind: "car", occupied, carIcon, ...movement}, tr)}<span>↑ ${tr("iconUpload")}</span></button>`;
+        cell.firstElementChild.onclick = () => {
+          file.dataset.key = key;
+          file.value = "";
+          file.click();
+        };
+        if (device.carIcons?.[key]) {
+          const reset = document.createElement("button");
+          reset.type = "button";
+          reset.textContent = "↶ " + t(lang, "iconRevert");
+          reset.setAttribute("aria-label", reset.textContent + " · " + description);
+          reset.onclick = () => {
+            delete device.carIcons[key];
+            if (!Object.keys(device.carIcons).length) delete device.carIcons;
+            draw();
+            preview?.();
+          };
+          cell.append(reset);
+        }
+      }
+    }
+  }
+  file.onchange = async () => {
+    const image = file.files[0];
+    if (!image) return;
+    const key = file.dataset.key;
+    const saveButton = form.querySelector("footer .primary");
+    if (saveButton) saveButton.disabled = true;
+    try {
+      if (!["image/png", "image/jpeg", "image/webp"].includes(image.type)) throw Error();
+      const bitmap = await createImageBitmap(image);
+      const canvas = document.createElement("canvas");
+      canvas.width = 96;
+      canvas.height = 68;
+      const scale = Math.min(96 / bitmap.width, 68 / bitmap.height);
+      const w = bitmap.width * scale, h = bitmap.height * scale;
+      canvas.getContext("2d").drawImage(bitmap, (96-w)/2, (68-h)/2, w, h);
+      bitmap.close();
+      if (!panel.isConnected) return;
+      (device.carIcons ??= {})[key] = canvas.toDataURL("image/png");
+      draw();
+      preview?.();
+    } catch {
+      alert(t(lang, "iconError"));
+    } finally {
+      if (saveButton) saveButton.disabled = false;
+    }
+  };
+  draw();
+}
+
 function editor(d, index) {
   const isPlace = d.type === "place";
   const c = structuredClone(data.config);
@@ -394,6 +482,7 @@ function editor(d, index) {
         k,
         tr(k) + (["position", "name"].includes(k) ? " *" : ""),
       );
+  if (car) iconEditor(d, dialog.querySelector("form"));
   function places() {
     $("#links").replaceChildren();
     if (!isPlace) {
@@ -956,6 +1045,122 @@ function showDetail(r) {
   $("#seek").oninput = seek;
   seek();
 }
+function dashboardDemo(config) {
+  const panel = $("#dashboard-demo");
+  const cars = config.devices.filter(d => d.type === "car");
+  const home = config.places[0] ?? { ...demo, name: "Dom" };
+  const select = (name, label, options) => `<label>${tr(label)}
+    <select name="${name}">${options.map(([value, text]) =>
+      `<option value="${esc(value)}">${text}</option>`).join("")}</select></label>`;
+  const choices = keys => keys.map(k => [k, tr(k)]);
+  const number = (name, label, unit, value) => `<label>${tr(label)} (${unit})
+    <input name="${name}" type="number" min="0" step="any" value="${value}" placeholder="${tr("empty")}"></label>`;
+  const controls = car => `<div class="demo-grid">
+    ${select("state", "demoMotion", (car ? ["rolling", "warm", "parked"] : ["parked","walking","rolling","warm"])
+      .map(k => [k, tr(k === "walking" ? k : "icon_" + k)]))}
+    ${select("trend", "demoTrend", choices(car ? ["approaching","departing","stable","noTrend"] :
+      ["stable","approaching","departing","noTrend"]))}
+    ${number("speed", "demoSpeed", "km/h", car ? 32.5 : 0)}
+    ${car ? select("gear", "gear", ["D","P","R","N","B","S",...Array.from({length:10}, (_,i) => "D" + i),""].map(k => [k,k || "—"])) : ""}
+    ${car ? select("occupied", "presence", choices(["occupied","iconEmpty","empty"])) : ""}
+    ${select("zone", "demoZone", [["outside",tr("far")],["horizon",tr("horizon")],
+      ["near",tr("closeBy")],["inside",tr("inside")],["unknown",tr("noGPS")]])}
+    ${number("meters", "demoDistance", "m", car ? 130 : 12)}
+    ${car ? select("navigation", "destination", [["matched",esc(home.name)], ...choices(["elsewhere","noDestination"])]) : ""}
+  </div>`;
+  panel.innerHTML = `<div class="row"><span id="demo-symbol"></span><strong class="grow">Demo · ${tr("car")}</strong>
+    ${button("demo-reset", tr("demoReset"))}</div>
+    <small>${tr("demoHint")}</small>
+    <div class="demo-grid">
+      ${select("icons", "iconSet", [["",tr("classicCar")],["modelY2022","Tesla Model Y Performance 2022 · " + tr("whiteCar")],
+        ...cars.map((d,i) => [String(i),esc(d.name)])])}
+      ${select("connection", "demoStatus", choices(["online","disconnected","empty","accessDenied","loading","widgetError","widgetRestart"]))}
+      <label>${tr("place")}<input name="place" value="${esc(home.name)}"></label>
+      <label>${tr("car")}<input name="device" value="${esc(cars[0]?.name || "Tesla")}"></label>
+    </div>
+    <div id="demo-car">${controls(true)}</div>
+    <details><summary>${tr("tracker")}</summary><label><input type="checkbox" name="gps" checked> GPS</label>
+      <div id="demo-gps">${controls(false)}</div></details>
+    <details><summary>${tr("iconUpload")} · ${tr("iconSet")}</summary><div id="demo-files"></div></details>`;
+  const field = (name, root = panel) => root.querySelector(`[name="${name}"]`);
+  const car = $("#demo-car"), gps = $("#demo-gps");
+  const drafts = new Map();
+  let icons;
+  const cards = [$("#demo-device"), $("#demo-zone"), $("#demo-summary")];
+  const distance = root => field("meters", root);
+  const zone = root => field("zone", root);
+  function sync(root, target) {
+    if (target === zone(root)) {
+      const byZone = { outside: home.horizon * 2, horizon: (home.horizon + home.near) / 2,
+        near: (home.near + home.inside) / 2, inside: home.inside / 2, unknown: "" };
+      distance(root).value = byZone[target.value];
+    } else {
+      zone(root).value = distanceZone(home, distance(root).valueAsNumber);
+    }
+    if (target === field("state", root)) {
+      const state = target.value;
+      field("speed", root).value = state === "rolling" ? 32.5 : state === "walking" ? 5 : 0;
+      if (root === car) field("gear").value = state === "rolling" ? "D" : "P";
+    }
+  }
+  function reading(root) {
+    const value = zone(root).value;
+    const meters = value === "unknown" ? null : Math.max(0, distance(root).valueAsNumber);
+    const speed = field("speed", root).valueAsNumber;
+    const state = field("state", root).value;
+    return { value, meters, progress: distanceProgress(home, value, meters),
+      trend: field("trend", root).value, speed: Number.isFinite(speed) ? Math.max(0, speed) : null,
+      driving: state === "rolling", drivingLast5Min: state === "warm" || state === "rolling",
+      motion: state === "walking" ? "walking" : state === "rolling" ? "driving" : "stationary" };
+  }
+  function renderDemo() {
+    const device = field("device").value.trim() || "Tesla";
+    const place = field("place").value.trim() || home.name;
+    field("navigation").options[0].textContent = place;
+    const occupied = {occupied:true, iconEmpty:false, empty:null}[field("occupied").value];
+    const movement = reading(car);
+    $("#demo-symbol").innerHTML = vehicle({kind:"car", ...movement, occupied,
+      carIcon:carIconFor(icons, movement, occupied)}, tr);
+    const statuses = [{ ...movement, kind:"car", device, deviceId:"car_demo", zone:place,
+      name:device + " · " + place, occupied, carIcon:carIconFor(icons, movement, occupied),
+      gear:field("gear").value, navigation:field("navigation").value, destinationName:place }];
+    if (field("gps").checked) statuses.push({ ...reading(gps), kind:"tracker", device:"GPS",
+      deviceId:"tracker_demo", zone:place, name:"GPS · " + place });
+    const mode = field("connection").value;
+    const view = { connected:mode !== "disconnected", accessDenied:mode === "accessDenied",
+      statuses:mode === "empty" ? [] : statuses };
+    cards[0].setConfig({device_id:"car_demo", title:"Demo · " + device});
+    cards[1].setConfig({zone:place, title:"Demo · " + place});
+    cards[2].setConfig({title:"Demo · GeoTrigger"});
+    for (const card of cards) card.showDemo(view, lang, mode);
+  }
+  function changeSet() {
+    const key = field("icons").value;
+    const saved = cars[key];
+    if (!drafts.has(key)) drafts.set(key, {
+      carIcon: saved ? saved.carIcon : key,
+      carIcons: structuredClone(saved?.carIcons ?? {}),
+    });
+    icons = drafts.get(key);
+    if (saved) field("device").value = saved.name;
+    iconEditor(icons, $("#demo-files"), renderDemo);
+    renderDemo();
+  }
+  panel.oninput = ({target}) => {
+    if (target.closest("#demo-files")) return;
+    if (target === field("icons")) return changeSet();
+    if (car.contains(target)) sync(car, target);
+    if (gps.contains(target)) sync(gps, target);
+    renderDemo();
+  };
+  $("#demo-reset").onclick = () => dashboardDemo(config);
+  field("state", gps).value = "warm";
+  sync(car);
+  sync(gps);
+  if (cars.length) field("icons").value = "0";
+  changeSet();
+}
+
 async function settings() {
   const c = structuredClone(data.config);
   main.innerHTML =
@@ -967,16 +1172,17 @@ async function settings() {
  <label><input type="checkbox" id="admin" ${c.widgetsAdminOnly ? "checked" : ""}> ${tr("admin")}</label>${button("apply", tr("save"), "primary")}</article>
  <article><h3>${tr("backup")}</h3><p>${hint(lang, "backup")}</p><a download="GeoTrigger.json" href="data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(c, null, 2))}">↓ JSON</a><label class="drop">↑ ${tr("restore")}<input type="file" accept=".json"></label></article>
  <article><h3>Home Assistant · GeoTrigger</h3><p id="versions"></p>${button("install", tr("install"))}<p>${tr("registryHelp")}</p></article><article><h3>Dashboard</h3><code>/local/geo_trigger/geo-trigger.js</code><code>type: custom:geo-trigger</code>
+ <section id="dashboard-demo"></section>
  <div class="grid widget-examples">
- <div><h3>${tr("deviceCard")}</h3><geo-trigger-device></geo-trigger-device>
+ <div><h3>${tr("deviceCard")}</h3><geo-trigger-device id="demo-device"></geo-trigger-device>
  ${(c.devices.length ? c.devices : [{ name:"Tesla", type:"car" }]).map(d =>
    `<pre>type: custom:geo-trigger-device
 device_id: ${d.type}_${slug(d.name)}</pre>`).join("")}</div>
- <div><h3>${tr("placeCard")}</h3><geo-trigger-zone></geo-trigger-zone>
+ <div><h3>${tr("placeCard")}</h3><geo-trigger-zone id="demo-zone"></geo-trigger-zone>
  ${(c.places.length ? c.places : [{ name:"Dom" }]).map(p =>
    `<pre>type: custom:geo-trigger-zone
 zone: ${esc(JSON.stringify(p.name))}</pre>`).join("")}</div>
- </div></article><a target="_blank" rel="noopener" href="https://buymeacoffee.com/buuuudzik">☕ Buy me a coffee</a>`;
+ </div><details><summary>GeoTrigger · ${tr("overview")}</summary><geo-trigger id="demo-summary"></geo-trigger></details></article><a target="_blank" rel="noopener" href="https://buymeacoffee.com/buuuudzik">☕ Buy me a coffee</a>`;
   customSelect($("#lang"));
   $("#apply").onclick = () =>
     save({
@@ -1001,16 +1207,7 @@ zone: ${esc(JSON.stringify(p.name))}</pre>`).join("")}</div>
     restore(e.dataTransfer.files[0]);
   };
   $(".drop input").onchange = (e) => restore(e.target.files[0]);
-  const example = { device: "Tesla", deviceId:"car_tesla", kind:"car", zone:"Dom",
-    value:"near", meters:130, progress:0.6, trend:"approaching", gear:"D",
-    speed:32.5, motion:"driving", driving:true, drivingLast5Min:true,
-    navigation:"matched", destinationName:"Dom", occupied:true };
-  for (const [tag, config] of [["geo-trigger-device", {device:"Tesla"}], ["geo-trigger-zone", {zone:"Dom"}]]) {
-    const card = $(tag);
-    card.setConfig({...config, title:"Demo · " + (config.zone ?? config.device)});
-    card.showDemo({connected:true, statuses:[example, {device:"GPS", deviceId:"tracker_gps",
-      kind:"tracker",speed:0,motion:"stationary",driving:false,drivingLast5Min:true,zone:"Dom",value:"inside",meters:12,progress:0.8,trend:"stable"}]},lang);
-  }
+  dashboardDemo(c);
   async function check(method) {
     try {
       const a = await api("widgets", method);

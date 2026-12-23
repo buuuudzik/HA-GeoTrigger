@@ -1,4 +1,4 @@
-# GeoTrigger 0.8.8
+# GeoTrigger 0.8.9
 
 [![Add GeoTrigger to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-GeoTrigger)
 
@@ -85,6 +85,12 @@ For every car and tracker, the app also publishes:
 **Journey log** defaults to the last 60 minutes and opens on a map with command markers and a time slider. **Today** uses local midnight through 23:59. **Last trip** searches all retained entries for the selected device and place, from entering horizon through the first outside fix, or through the latest record if no exit was observed. Choose the place, local start and end times (inclusive minutes), or switch to List. The horizon filter starts enabled. Use ↻ to refresh. The app migrates existing entries to SQLite on first start. Settings shows the database size and retention periods (30 days for GPS and 90 days for requests by default). GPS coordinates and trails expire even on retained requests. Cleanup runs on startup, hourly and when settings are saved. Stationary repeats are skipped for up to 15 minutes. The map and list show up to 1,000 records per page. Open GPS to replay up to 60 points in the preceding 15 minutes. Map tiles come from OpenStreetMap, which receives the IP and tile area. **Settings** includes language, JSON configuration backup and drag-and-drop restore. History is excluded.
 
 For optional read-only cards, register `/local/geo_trigger/geo-trigger.js` as a dashboard JavaScript module. Settings checks the files and running integration separately. Each ordinary user needs read permission on every source of a displayed device. Admin-only mode hides all cards from ordinary users.
+
+### Car icons
+
+In **Settings → Dashboard**, use the interactive demo to preview all three cards. Change motion, gear, speed, direction, occupancy, navigation, distance, zone and connection status. The demo uses the first configured place’s thresholds. Icon uploads and edits in the demo are temporary and do not change device settings or send commands. Select **Reset demo** to discard them.
+
+Edit a car to choose the classic set or a white 2022 Tesla Model Y Performance. Upload a PNG, JPEG or WebP for any of the six combinations of driving state and occupancy. Custom images replace the entire icon for that state, including animations. They are scaled to fit 96 × 68 px and saved in the configuration backup. Changing the set preserves overrides. Use **Revert** on an individual image to restore the current set, then save.
 
 ### Device and place cards (0.6.0)
 

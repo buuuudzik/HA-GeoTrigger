@@ -42,9 +42,11 @@ async function body(request) {
 async function widgetAssets(home) {
   const bundle = await readFile(new URL("web/widget.js", root));
   const locale = await readFile(new URL("web/locale.js", root));
+  const modelY = await readFile(new URL("web/model-y-2022.png", root));
   const version = createHash("sha256")
     .update(bundle)
     .update(locale)
+    .update(modelY)
     .digest("hex")
     .slice(0, 16);
   const directory = join(home, "www", "geo_trigger");
@@ -71,6 +73,7 @@ async function widgetAssets(home) {
       ...integration,
       [join(directory, version, "widget.js"), bundle],
       [join(directory, version, "locale.js"), locale],
+      [join(directory, version, "model-y-2022.png"), modelY],
       [
         join(directory, "version.json"),
         Buffer.from(JSON.stringify({ version })),
@@ -133,6 +136,7 @@ const staticFiles = new Map([
   ["help.js", ["help.js", "text/javascript"]],
   ["locale.js", ["locale.js", "text/javascript"]],
   ["widget.js", ["widget.js", "text/javascript"]],
+  ["model-y-2022.png", ["model-y-2022.png", "image/png"]],
   ["icon.svg", ["icon.svg", "image/svg+xml"]],
   ["style.css", ["style.css", "text/css"]],
 ]);
